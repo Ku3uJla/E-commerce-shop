@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// UserModel is the GORM persistence model for the users table.
 type UserModel struct {
 	ID        uuid.UUID  `gorm:"type:uuid;primaryKey"`
 	Name      string     `gorm:"size:100;not null"`
@@ -17,7 +16,6 @@ type UserModel struct {
 	UpdatedAt *time.Time `gorm:"autoUpdateTime"`
 }
 
-// TableName pins the persistence table name to `users`.
 func (UserModel) TableName() string {
 	return "users"
 }

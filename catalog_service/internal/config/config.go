@@ -6,7 +6,6 @@ import (
 	"strconv"
 )
 
-// Config holds all runtime settings for the catalog service.
 type Config struct {
 	HTTPAddr    string
 	ServiceName string
@@ -15,7 +14,6 @@ type Config struct {
 	DB          DBConfig
 }
 
-// DBConfig holds PostgreSQL connection settings.
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -25,7 +23,6 @@ type DBConfig struct {
 	SSLMode  string
 }
 
-// DSN renders the PostgreSQL connection string.
 func (c DBConfig) DSN() string {
 	return fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
@@ -33,7 +30,6 @@ func (c DBConfig) DSN() string {
 	)
 }
 
-// Load reads configuration from the environment, applying sensible defaults.
 func Load() Config {
 	return Config{
 		HTTPAddr:    getEnv("HTTP_ADDR", ":8080"),

@@ -11,18 +11,15 @@ type contextKey string
 
 const userIDKey contextKey = "userID"
 
-// TokenParser validates a JWT and returns the user id it carries.
 type TokenParser interface {
 	ParseToken(token string) (string, error)
 }
 
-// UserIDFromContext returns the authenticated user id stored by Auth.
 func UserIDFromContext(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(userIDKey).(string)
 	return id, ok
 }
 
-// Auth rejects requests without a valid "Authorization: Bearer <token>" header.
 func Auth(parser TokenParser) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

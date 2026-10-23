@@ -2,7 +2,6 @@ package product
 
 import "context"
 
-// Repository persists products.
 type Repository interface {
 	Create(ctx context.Context, product *Product) error
 	GetByID(ctx context.Context, id ProductID) (*Product, error)

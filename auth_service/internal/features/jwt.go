@@ -10,13 +10,11 @@ import (
 
 const defaultTokenTTL = 24 * time.Hour
 
-// JWTService signs and verifies JWT access tokens using HMAC-SHA256.
 type JWTService struct {
 	secret []byte
 	ttl    time.Duration
 }
 
-// NewJWTService builds a token service from an explicit secret and lifetime.
 func NewJWTService(secret string, ttl time.Duration) *JWTService {
 	if ttl <= 0 {
 		ttl = defaultTokenTTL
@@ -24,12 +22,10 @@ func NewJWTService(secret string, ttl time.Duration) *JWTService {
 	return &JWTService{secret: []byte(secret), ttl: ttl}
 }
 
-// NewJWTServiceFromEnv builds a token service from the JWT_KEY environment variable.
 func NewJWTServiceFromEnv() *JWTService {
 	return NewJWTService(os.Getenv("JWT_KEY"), defaultTokenTTL)
 }
 
-// CreateToken issues a signed token that carries the given user id.
 func (s *JWTService) CreateToken(id string) (string, error) {
 	if len(s.secret) == 0 {
 		return "", errors.New("jwt secret is not configured")
@@ -43,7 +39,6 @@ func (s *JWTService) CreateToken(id string) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
 
-// ParseToken validates a token and returns the user id stored in its claims.
 func (s *JWTService) ParseToken(tokenString string) (string, error) {
 	if len(s.secret) == 0 {
 		return "", errors.New("jwt secret is not configured")
@@ -68,7 +63,6 @@ func (s *JWTService) ParseToken(tokenString string) (string, error) {
 	return id, nil
 }
 
-// CreateToken issues a token using the JWT_KEY environment variable.
 func CreateToken(id string) (string, error) {
 	return NewJWTServiceFromEnv().CreateToken(id)
 }

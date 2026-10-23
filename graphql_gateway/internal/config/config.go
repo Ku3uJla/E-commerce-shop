@@ -2,16 +2,13 @@ package config
 
 import "os"
 
-// Config holds all runtime settings for the GraphQL gateway.
 type Config struct {
 	HTTPAddr          string
 	OrderServiceURL   string
 	CatalogServiceURL string
-	// Dev enables introspection and Apollo Sandbox.
 	Dev bool
 }
 
-// Load reads configuration from the environment, applying sensible defaults.
 func Load() Config {
 	return Config{
 		HTTPAddr:          getEnv("HTTP_ADDR", ":4000"),

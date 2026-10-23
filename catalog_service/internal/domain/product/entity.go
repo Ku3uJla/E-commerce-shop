@@ -2,7 +2,6 @@ package product
 
 import "time"
 
-// Product is the aggregate root of the catalog domain.
 type Product struct {
 	id          ProductID
 	name        Name
@@ -13,7 +12,6 @@ type Product struct {
 	updatedAt   *time.Time
 }
 
-// New creates a brand new product.
 func New(name Name, description Description, price Price, stock Stock) *Product {
 	return &Product{
 		id:          GenerateProductID(),
@@ -25,7 +23,6 @@ func New(name Name, description Description, price Price, stock Stock) *Product 
 	}
 }
 
-// Reconstitute rebuilds a product from persisted state.
 func Reconstitute(
 	id ProductID,
 	name Name,
@@ -46,7 +43,6 @@ func Reconstitute(
 	}
 }
 
-// Update mutates the mutable attributes of the product.
 func (p *Product) Update(name Name, description Description, price Price, stock Stock) {
 	now := time.Now().UTC()
 	p.name = name

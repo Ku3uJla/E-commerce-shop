@@ -7,7 +7,6 @@ import (
 	"order_service/internal/transport/http/handler"
 )
 
-// NewRouter wires the order service HTTP routes.
 func NewRouter(h *handler.Handler, instanceID string) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 

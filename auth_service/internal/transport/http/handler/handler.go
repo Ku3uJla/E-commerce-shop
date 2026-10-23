@@ -11,17 +11,14 @@ import (
 	"auth_service/internal/transport/http/middleware"
 )
 
-// Handler holds the HTTP handlers for the auth service.
 type Handler struct {
 	svc user.Service
 }
 
-// New builds a Handler around the given user service.
 func New(svc user.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Register handles POST /api/auth/register (alias: /api/v1/auth/register).
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var req dto.RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -34,7 +31,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid email")
 		return
 	}
-	// Name is optional: fall back to the local part of the email.
+	// no name given - use the part of the email before @
 	rawName := req.Name
 	if strings.TrimSpace(rawName) == "" {
 		rawName, _, _ = strings.Cut(email.String(), "@")
@@ -60,7 +57,6 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"message": "user registered"})
 }
 
-// Login handles POST /api/auth/login (alias: /api/v1/auth/login).
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req dto.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -87,7 +83,6 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dto.AuthResponse{ID: id, Token: token})
 }
 
-// Me handles GET /api/v1/auth/me for authenticated users.
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	rawID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

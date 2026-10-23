@@ -9,21 +9,18 @@ import (
 	"graphql_gateway/internal/clients"
 )
 
-// ProductFetcher loads many products at once.
 type ProductFetcher interface {
 	GetMany(ctx context.Context, ids []string) ([]clients.Product, error)
 }
 
-// Loaders are created once per GraphQL request, so the cache never leaks
-// data between requests or users.
+// one set of loaders per request, so the cache can't leak between users
 type Loaders struct {
 	Product *dataloader.Loader[string, clients.Product]
 }
 
 func NewLoaders(catalog ProductFetcher) *Loaders {
 	return &Loaders{
-		// All product loads collected within the wait window are de-duplicated
-		// and resolved with a single Catalog request (?ids=a,b,c).
+		// everything queued in the wait window goes out as one ?ids= call
 		Product: dataloader.NewBatchedLoader(
 			productBatchFn(catalog),
 			dataloader.WithWait[string, clients.Product](2*time.Millisecond),
@@ -48,7 +45,7 @@ func productBatchFn(catalog ProductFetcher) dataloader.BatchFunc[string, clients
 		for _, p := range products {
 			byID[p.ID] = p
 		}
-		// DataLoader requires results in the same order as the keys.
+		// the loader wants results in key order
 		for i, id := range ids {
 			if p, ok := byID[id]; ok {
 				results[i] = &dataloader.Result[clients.Product]{Data: p}
@@ -62,7 +59,6 @@ func productBatchFn(catalog ProductFetcher) dataloader.BatchFunc[string, clients
 
 type loadersKey struct{}
 
-// WithLoaders stores fresh loaders in the request context.
 func WithLoaders(ctx context.Context, l *Loaders) context.Context {
 	return context.WithValue(ctx, loadersKey{}, l)
 }

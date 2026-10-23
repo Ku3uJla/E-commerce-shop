@@ -1,4 +1,3 @@
-// internal/domain/user/user.go
 package user
 
 import (

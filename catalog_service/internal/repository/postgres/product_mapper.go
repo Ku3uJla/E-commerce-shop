@@ -6,7 +6,6 @@ import (
 	"catalog_service/internal/domain/product"
 )
 
-// toModel converts a domain product into its persistence representation.
 func toModel(p *product.Product) *ProductModel {
 	return &ProductModel{
 		ID:          uuid.MustParse(p.ID().String()),
@@ -19,7 +18,6 @@ func toModel(p *product.Product) *ProductModel {
 	}
 }
 
-// toDomain rehydrates a domain product from its persistence representation.
 func toDomain(m *ProductModel) *product.Product {
 	id, err := product.NewProductID(m.ID.String())
 	if err != nil {

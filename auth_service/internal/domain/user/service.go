@@ -29,7 +29,6 @@ type JWT interface {
 	CreateToken(id string) (string, error)
 }
 
-// Service exposes the user use-cases to the transport layer.
 type Service interface {
 	Register(ctx context.Context, name Name, email Email, password string) error
 	Login(ctx context.Context, email Email, password string) (string, string, error)
@@ -46,7 +45,6 @@ func NewUserSrv(userRepo UserRepository, hash Hash, jwt JWT) *userSrv {
 	return &userSrv{repo: userRepo, hash: hash, jwt: jwt}
 }
 
-// Register creates a new user account.
 func (srv *userSrv) Register(ctx context.Context, name Name, email Email, password string) error {
 	if len(password) < minPasswordLength {
 		return ErrWeakPassword
@@ -70,7 +68,6 @@ func (srv *userSrv) Register(ctx context.Context, name Name, email Email, passwo
 	return srv.repo.Create(ctx, Register(name, email, hashedPassword))
 }
 
-// Login verifies credentials and returns the user id together with a JWT.
 func (srv *userSrv) Login(ctx context.Context, email Email, password string) (string, string, error) {
 	u, err := srv.repo.GetByEmail(ctx, email)
 	if err != nil {
@@ -89,7 +86,6 @@ func (srv *userSrv) Login(ctx context.Context, email Email, password string) (st
 	return u.ID().String(), token, nil
 }
 
-// Profile returns the user with the given id.
 func (srv *userSrv) Profile(ctx context.Context, uid UserID) (*User, error) {
 	return srv.repo.GetByUID(ctx, uid)
 }

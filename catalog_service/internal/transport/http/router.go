@@ -7,8 +7,7 @@ import (
 	"catalog_service/internal/transport/http/handler"
 )
 
-// NewRouter wires the catalog service HTTP routes. Every response carries the
-// instance id so that load balancing across replicas is observable.
+// X-Instance-Id on every response shows which replica answered
 func NewRouter(h *handler.Handler, instanceID string) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 

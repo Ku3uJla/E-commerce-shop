@@ -1,5 +1,3 @@
-// Package docs serves the OpenAPI 3.1 specification of the service and a
-// Swagger UI page that renders it.
 package docs
 
 import (
@@ -27,7 +25,6 @@ const swaggerUI = `<!doctype html>
 </body>
 </html>`
 
-// Register mounts GET /openapi.yaml and GET /api-docs (Swagger UI).
 func Register(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /openapi.yaml", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 		w.Header().Set("Content-Type", "application/yaml")

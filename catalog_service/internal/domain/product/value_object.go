@@ -66,7 +66,7 @@ func (description Description) String() string {
 	return description.value
 }
 
-// Price is stored in minor units (e.g. cents) to avoid floating point errors.
+// kept in cents so we never touch floats
 type Price struct {
 	value int64
 }

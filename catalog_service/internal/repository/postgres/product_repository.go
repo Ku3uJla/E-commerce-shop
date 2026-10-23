@@ -15,7 +15,6 @@ type productRepository struct {
 	db *gorm.DB
 }
 
-// NewProductRepo builds a product repository backed by GORM.
 func NewProductRepo(db *gorm.DB) *productRepository {
 	return &productRepository{db: db}
 }

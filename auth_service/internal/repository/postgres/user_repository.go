@@ -15,7 +15,6 @@ type userRepository struct {
 	table string
 }
 
-// NewUserRepo builds a user repository backed by GORM.
 func NewUserRepo(db *gorm.DB) *userRepository {
 	table := os.Getenv("USERS_TABLE")
 	if table == "" {

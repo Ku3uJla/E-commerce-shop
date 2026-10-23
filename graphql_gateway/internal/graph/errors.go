@@ -7,7 +7,6 @@ import (
 	"graphql_gateway/internal/clients"
 )
 
-// gqlError carries an `extensions.code` into the GraphQL response.
 type gqlError struct {
 	message string
 	code    string
@@ -17,7 +16,6 @@ func newError(message, code string) *gqlError { return &gqlError{message: messag
 
 func (e *gqlError) Error() string { return e.message }
 
-// Extensions is picked up by graphql-go and rendered as `extensions`.
 func (e *gqlError) Extensions() map[string]interface{} {
 	return map[string]interface{}{"code": e.code}
 }

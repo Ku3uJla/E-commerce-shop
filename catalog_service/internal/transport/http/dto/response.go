@@ -2,7 +2,6 @@ package dto
 
 import "time"
 
-// ProductResponse is the public representation of a product.
 type ProductResponse struct {
 	ID          string     `json:"id"`
 	Name        string     `json:"name"`
@@ -13,7 +12,6 @@ type ProductResponse struct {
 	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
 }
 
-// ProductListResponse wraps a page of products.
 type ProductListResponse struct {
 	Items  []ProductResponse `json:"items"`
 	Count  int               `json:"count"`
@@ -23,7 +21,6 @@ type ProductListResponse struct {
 	Page   int               `json:"page"`
 }
 
-// ErrorResponse is the unified error envelope.
 type ErrorResponse struct {
 	Error   string `json:"error"`
 	Message string `json:"message,omitempty"`

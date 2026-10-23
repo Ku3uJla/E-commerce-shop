@@ -6,14 +6,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// Repository persists orders.
 type Repository interface {
 	Create(ctx context.Context, order *Order) error
 	GetByID(ctx context.Context, id string) (*Order, error)
 	ListByUser(ctx context.Context, userID string) ([]*Order, error)
 }
 
-// Service exposes the ordering use-cases to the transport layer.
 type Service interface {
 	Place(ctx context.Context, userID string, items []Item) (*Order, error)
 	Get(ctx context.Context, id string) (*Order, error)

@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ProductModel is the GORM persistence model for the products table.
 type ProductModel struct {
 	ID          uuid.UUID  `gorm:"type:uuid;primaryKey"`
 	Name        string     `gorm:"size:150;not null"`
@@ -17,7 +16,6 @@ type ProductModel struct {
 	UpdatedAt   *time.Time `gorm:"autoUpdateTime"`
 }
 
-// TableName pins the persistence table name to `products`.
 func (ProductModel) TableName() string {
 	return "products"
 }

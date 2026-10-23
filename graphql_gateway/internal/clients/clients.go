@@ -1,4 +1,3 @@
-// Package clients holds tiny REST clients for the upstream services.
 package clients
 
 import (
@@ -11,10 +10,8 @@ import (
 	"time"
 )
 
-// CatalogBatchSize is the maximum number of ids Catalog accepts per request.
 const CatalogBatchSize = 100
 
-// UpstreamError is returned when an upstream service fails or rejects a call.
 type UpstreamError struct {
 	Status  int // 0 when the service is unreachable
 	Message string
@@ -22,13 +19,11 @@ type UpstreamError struct {
 
 func (e *UpstreamError) Error() string { return e.Message }
 
-// OrderItem mirrors an order line returned by the Order service.
 type OrderItem struct {
 	ProductID string `json:"productId"`
 	Quantity  int    `json:"quantity"`
 }
 
-// Order mirrors an order returned by the Order service.
 type Order struct {
 	ID        string      `json:"id"`
 	UserID    string      `json:"userId"`
@@ -36,7 +31,6 @@ type Order struct {
 	Items     []OrderItem `json:"items"`
 }
 
-// Product mirrors a product returned by the Catalog service.
 type Product struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
@@ -79,7 +73,6 @@ func getJSON(ctx context.Context, client *http.Client, rawURL string, out any) e
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// OrderClient talks to the Order service REST API.
 type OrderClient struct {
 	baseURL string
 	http    *http.Client
@@ -89,14 +82,12 @@ func NewOrderClient(baseURL string) *OrderClient {
 	return &OrderClient{baseURL: strings.TrimRight(baseURL, "/"), http: newHTTPClient()}
 }
 
-// ListByUser calls GET /api/orders?userId=.
 func (c *OrderClient) ListByUser(ctx context.Context, userID string) ([]Order, error) {
 	var body listResponse[Order]
 	err := getJSON(ctx, c.http, c.baseURL+"/api/orders?userId="+url.QueryEscape(userID), &body)
 	return body.Items, err
 }
 
-// CatalogClient talks to the Catalog service REST API.
 type CatalogClient struct {
 	baseURL string
 	http    *http.Client
@@ -106,8 +97,6 @@ func NewCatalogClient(baseURL string) *CatalogClient {
 	return &CatalogClient{baseURL: strings.TrimRight(baseURL, "/"), http: newHTTPClient()}
 }
 
-// GetMany calls GET /api/catalog/products?ids=a,b,c, one request per
-// CatalogBatchSize ids. Unknown ids are simply absent from the result.
 func (c *CatalogClient) GetMany(ctx context.Context, ids []string) ([]Product, error) {
 	products := make([]Product, 0, len(ids))
 	for start := 0; start < len(ids); start += CatalogBatchSize {

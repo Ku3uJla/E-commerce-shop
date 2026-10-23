@@ -10,7 +10,6 @@ import (
 	"graphql_gateway/internal/graph"
 )
 
-// sandboxHTML embeds Apollo Sandbox pointed at this very endpoint.
 const sandboxHTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -31,8 +30,6 @@ const sandboxHTML = `<!doctype html>
 </body>
 </html>`
 
-// NewRouter wires GET /healthz and /graphql. In dev, GET /graphql from a
-// browser serves Apollo Sandbox; POST /graphql executes queries.
 func NewRouter(schema *graphql.Schema, catalog graph.ProductFetcher, dev bool) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 
@@ -58,7 +55,6 @@ func NewRouter(schema *graphql.Schema, catalog graph.ProductFetcher, dev bool) n
 	return withCORS(mux)
 }
 
-// withLoaders attaches fresh DataLoaders to every request.
 func withLoaders(catalog graph.ProductFetcher, next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		ctx := graph.WithLoaders(r.Context(), graph.NewLoaders(catalog))

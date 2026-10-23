@@ -1,4 +1,3 @@
-// internal/domain/user/event.go
 package user
 
 import "time"

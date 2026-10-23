@@ -17,13 +17,11 @@ var (
 	ErrInvalidID       = errors.New("invalid id")
 )
 
-// Item is a single order line: which product and how many of it.
 type Item struct {
 	productID string
 	quantity  int
 }
 
-// NewItem validates and builds an order line.
 func NewItem(productID string, quantity int) (Item, error) {
 	if _, err := uuid.Parse(productID); err != nil {
 		return Item{}, ErrInvalidID
@@ -37,7 +35,6 @@ func NewItem(productID string, quantity int) (Item, error) {
 func (i Item) ProductID() string { return i.productID }
 func (i Item) Quantity() int     { return i.quantity }
 
-// Order is the aggregate root of the ordering domain.
 type Order struct {
 	id        string
 	userID    string
@@ -45,7 +42,6 @@ type Order struct {
 	items     []Item
 }
 
-// New creates a brand new order. Lines referring to the same product are merged.
 func New(userID string, items []Item) (*Order, error) {
 	if _, err := uuid.Parse(userID); err != nil {
 		return nil, ErrInvalidID
@@ -64,7 +60,6 @@ func New(userID string, items []Item) (*Order, error) {
 	}, nil
 }
 
-// Reconstitute rebuilds an order from persisted state.
 func Reconstitute(id, userID string, createdAt time.Time, items []Item) *Order {
 	return &Order{id: id, userID: userID, createdAt: createdAt, items: items}
 }

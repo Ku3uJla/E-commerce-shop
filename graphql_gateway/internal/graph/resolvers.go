@@ -13,13 +13,11 @@ import (
 //go:embed schema.graphql
 var schemaSDL string
 
-// OrderLister loads the orders of a user.
 type OrderLister interface {
 	ListByUser(ctx context.Context, userID string) ([]clients.Order, error)
 }
 
-// NewSchema parses the SDL and binds it to the resolvers. Introspection (and
-// with it the Docs explorer of the Sandbox) is enabled only in dev.
+// introspection (and the Sandbox docs) only in dev
 func NewSchema(orders OrderLister, introspection bool) *graphql.Schema {
 	opts := []graphql.SchemaOpt{graphql.UseStringDescriptions()}
 	if !introspection {
@@ -28,22 +26,19 @@ func NewSchema(orders OrderLister, introspection bool) *graphql.Schema {
 	return graphql.MustParseSchema(schemaSDL, &RootResolver{orders: orders}, opts...)
 }
 
-// RootResolver resolves the Query type.
 type RootResolver struct {
 	orders OrderLister
 }
 
-// OrdersByUserId resolves Query.ordersByUserId.
 func (r *RootResolver) OrdersByUserId(ctx context.Context, args struct{ UserID graphql.ID }) ([]*orderResolver, error) {
-	// Step 1: fetch the user's orders from the Order service.
+	// orders first
 	orders, err := r.orders.ListByUser(ctx, string(args.UserID))
 	if err != nil {
 		return nil, toGraphQLError(err)
 	}
 
-	// Step 2: queue every product id at once. The loader de-duplicates them
-	// and issues a single Catalog request; OrderItem.product then reads the
-	// cached results, so the number of upstream calls does not grow with N.
+	// queue all product ids now so the loader makes one Catalog call
+// instead of one per item
 	var ids []string
 	for _, o := range orders {
 		for _, it := range o.Items {
@@ -96,5 +91,5 @@ type productResolver struct {
 func (r *productResolver) ID() graphql.ID { return graphql.ID(r.p.ID) }
 func (r *productResolver) Name() string   { return r.p.Name }
 
-// Price converts the Catalog's cents into the main currency unit.
+// catalog stores cents
 func (r *productResolver) Price() float64 { return float64(r.p.Price) / 100 }

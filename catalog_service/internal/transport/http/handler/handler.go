@@ -16,23 +16,19 @@ const (
 	maxPageSize     = 100
 )
 
-// Handler holds the HTTP handlers for the catalog service.
 type Handler struct {
 	svc        product.Service
 	instanceID string
 }
 
-// New builds a Handler around the given product service.
 func New(svc product.Service, instanceID string) *Handler {
 	return &Handler{svc: svc, instanceID: instanceID}
 }
 
-// Health reports that the instance is up. Consul uses it as a health check.
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "instance": h.instanceID})
 }
 
-// Create handles POST /api/v1/products.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req dto.CreateProductRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -54,9 +50,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toResponse(p))
 }
 
-// List handles GET /api/catalog/products?page=&limit= (or ?limit=&offset=).
-// With ?ids=a,b,c it returns exactly those products in one batch, which the
-// GraphQL gateway uses to avoid N+1 requests.
+// ?ids=a,b,c returns just those products in one go (the gateway uses it to dodge N+1)
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if rawIDs := q.Get("ids"); rawIDs != "" {
@@ -133,7 +127,6 @@ func toResponses(products []*product.Product) []dto.ProductResponse {
 	return items
 }
 
-// Get handles GET /api/v1/products/{id}.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(w, r)
 	if !ok {
@@ -148,7 +141,6 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toResponse(p))
 }
 
-// Update handles PUT /api/v1/products/{id}.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(w, r)
 	if !ok {
@@ -175,7 +167,6 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toResponse(p))
 }
 
-// Delete handles DELETE /api/v1/products/{id}.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(w, r)
 	if !ok {

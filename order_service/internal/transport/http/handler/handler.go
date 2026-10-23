@@ -9,23 +9,19 @@ import (
 	"order_service/internal/transport/http/dto"
 )
 
-// Handler holds the HTTP handlers for the order service.
 type Handler struct {
 	svc        order.Service
 	instanceID string
 }
 
-// New builds a Handler around the given order service.
 func New(svc order.Service, instanceID string) *Handler {
 	return &Handler{svc: svc, instanceID: instanceID}
 }
 
-// Health reports that the instance is up. Consul uses it as a health check.
 func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "instance": h.instanceID})
 }
 
-// Create handles POST /api/orders.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req dto.CreateOrderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -51,7 +47,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toResponse(o))
 }
 
-// List handles GET /api/orders?userId=.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	userID := r.URL.Query().Get("userId")
 	if userID == "" {
@@ -70,7 +65,6 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dto.OrderListResponse{Items: items, Count: len(items)})
 }
 
-// Get handles GET /api/orders/{id}.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	o, err := h.svc.Get(r.Context(), r.PathValue("id"))
 	if err != nil {

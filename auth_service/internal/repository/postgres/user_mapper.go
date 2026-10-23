@@ -6,7 +6,6 @@ import (
 	"auth_service/internal/domain/user"
 )
 
-// toModel converts a domain user into its persistence representation.
 func toModel(u *user.User) *UserModel {
 	return &UserModel{
 		ID:        uuid.MustParse(u.ID().String()),
@@ -19,7 +18,6 @@ func toModel(u *user.User) *UserModel {
 	}
 }
 
-// toDomain rehydrates a domain user from its persistence representation.
 func toDomain(m *UserModel) *user.User {
 	id, err := user.NewUserID(m.ID.String())
 	if err != nil {

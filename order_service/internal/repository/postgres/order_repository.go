@@ -13,7 +13,6 @@ import (
 	"order_service/internal/domain/order"
 )
 
-// OrderModel is the GORM persistence model for the orders table.
 type OrderModel struct {
 	ID        uuid.UUID        `gorm:"type:uuid;primaryKey"`
 	UserID    uuid.UUID        `gorm:"type:uuid;not null;index"`
@@ -23,7 +22,6 @@ type OrderModel struct {
 
 func (OrderModel) TableName() string { return "orders" }
 
-// OrderItemModel is the GORM persistence model for the order_items table.
 type OrderItemModel struct {
 	ID        uint      `gorm:"primaryKey"`
 	OrderID   uuid.UUID `gorm:"type:uuid;not null;index"`
@@ -33,13 +31,11 @@ type OrderItemModel struct {
 
 func (OrderItemModel) TableName() string { return "order_items" }
 
-// Connect opens a PostgreSQL connection with the given DSN.
 func Connect(dsn string) (*gorm.DB, error) {
 	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
 }
 
-// EnsureDatabase creates the database if it does not exist yet. initdb scripts
-// only run on an empty data volume, so a new service cannot rely on them.
+// initdb scripts only run on an empty volume, so create the db here
 func EnsureDatabase(adminDSN, name string) error {
 	db, err := Connect(adminDSN)
 	if err != nil {
@@ -61,7 +57,6 @@ func EnsureDatabase(adminDSN, name string) error {
 	return db.Exec("CREATE DATABASE " + pgx.Identifier{name}.Sanitize()).Error
 }
 
-// AutoMigrate creates or updates the orders schema.
 func AutoMigrate(db *gorm.DB) error {
 	return db.AutoMigrate(&OrderModel{}, &OrderItemModel{})
 }
@@ -70,7 +65,6 @@ type orderRepository struct {
 	db *gorm.DB
 }
 
-// NewOrderRepo builds an order repository backed by GORM.
 func NewOrderRepo(db *gorm.DB) *orderRepository {
 	return &orderRepository{db: db}
 }
@@ -87,7 +81,7 @@ func (r *orderRepository) Create(ctx context.Context, o *order.Order) error {
 			Quantity:  it.Quantity(),
 		})
 	}
-	// GORM saves the order and its items in a single transaction.
+	// order and items are saved in one transaction
 	return r.db.WithContext(ctx).Create(&m).Error
 }
 

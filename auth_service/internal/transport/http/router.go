@@ -8,7 +8,6 @@ import (
 	"auth_service/internal/transport/http/middleware"
 )
 
-// NewRouter wires the auth service HTTP routes.
 func NewRouter(h *handler.Handler, parser middleware.TokenParser) *nethttp.ServeMux {
 	mux := nethttp.NewServeMux()
 

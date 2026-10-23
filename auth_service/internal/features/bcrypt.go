@@ -2,7 +2,6 @@ package features
 
 import "golang.org/x/crypto/bcrypt"
 
-// HashPassword hashes a plaintext password with bcrypt.
 func HashPassword(password string) (string, error) {
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -11,12 +10,10 @@ func HashPassword(password string) (string, error) {
 	return string(hashedPassword), nil
 }
 
-// ComparePassword reports whether the plaintext password matches the bcrypt hash.
 func ComparePassword(password, hashedPassword string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password)) == nil
 }
 
-// BcryptHasher adapts the package helpers to the domain user.Hash interface.
 type BcryptHasher struct{}
 
 func NewBcryptHasher() *BcryptHasher { return &BcryptHasher{} }

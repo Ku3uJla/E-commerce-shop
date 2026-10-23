@@ -5,10 +5,8 @@ import (
 	"errors"
 )
 
-// ErrProductNotFound is returned when a product does not exist.
 var ErrProductNotFound = errors.New("product not found")
 
-// Service exposes the catalog use-cases to the transport layer.
 type Service interface {
 	Create(ctx context.Context, name Name, description Description, price Price, stock Stock) (*Product, error)
 	Get(ctx context.Context, id ProductID) (*Product, error)
@@ -39,7 +37,6 @@ func (srv *productSrv) Get(ctx context.Context, id ProductID) (*Product, error) 
 	return srv.repo.GetByID(ctx, id)
 }
 
-// GetMany returns the products with the given ids; unknown ids are skipped.
 func (srv *productSrv) GetMany(ctx context.Context, ids []ProductID) ([]*Product, error) {
 	if len(ids) == 0 {
 		return []*Product{}, nil
