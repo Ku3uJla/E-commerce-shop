@@ -77,7 +77,7 @@ func setup() (*paymentSrv, *fakeRepo, *fakePublisher, *countingGateway) {
 }
 
 func orderCreated(amount int64) OrderCreatedPayload {
-	return OrderCreatedPayload{OrderID: uuid.NewString(), UserID: uuid.NewString(), Amount: amount}
+	return OrderCreatedPayload{OrderID: uuid.NewString(), UserID: uuid.NewString(), TotalAmount: amount}
 }
 
 func TestPaymentCompleted(t *testing.T) {

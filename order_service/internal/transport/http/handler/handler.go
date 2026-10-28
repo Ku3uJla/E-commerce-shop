@@ -27,7 +27,7 @@ func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
 }
 
 // Create handles POST /api/orders. The order starts PENDING; the payment
-// saga moves it to PAID or CANCELLED asynchronously.
+// saga moves it to CONFIRMED or CANCELLED asynchronously.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req dto.CreateOrderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

@@ -129,7 +129,7 @@ func TestPlacePricesMergesAndStartsSaga(t *testing.T) {
 		t.Fatalf("total = %d, want %d", o.Total(), want)
 	}
 	assertEvents(t, repo, EventOrderCreated)
-	if p := repo.outbox[0].Payload.(OrderCreatedPayload); p.Amount != o.Total() || p.OrderID != o.ID() {
+	if p := repo.outbox[0].Payload.(OrderCreatedPayload); p.TotalAmount != o.Total() || p.OrderID != o.ID() {
 		t.Fatalf("OrderCreated payload = %+v", p)
 	}
 }
@@ -161,10 +161,10 @@ func TestSagaPaymentCompleted(t *testing.T) {
 		t.Fatalf("HandlePaymentCompleted() error: %v", err)
 	}
 	got, _ := srv.Get(context.Background(), o.ID())
-	if got.Status() != StatusPaid || got.PaymentID() != "pay-1" {
-		t.Fatalf("order = %s/%s, want PAID/pay-1", got.Status(), got.PaymentID())
+	if got.Status() != StatusConfirmed || got.PaymentID() != "pay-1" {
+		t.Fatalf("order = %s/%s, want CONFIRMED/pay-1", got.Status(), got.PaymentID())
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderPaid)
+	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed)
 }
 
 func TestSagaPaymentFailedCompensates(t *testing.T) {
@@ -195,10 +195,10 @@ func TestSagaIsIdempotent(t *testing.T) {
 	_ = srv.HandlePaymentFailed(ctx, o.ID(), "late failure")
 
 	got, _ := srv.Get(ctx, o.ID())
-	if got.Status() != StatusPaid {
-		t.Fatalf("status = %s, want PAID", got.Status())
+	if got.Status() != StatusConfirmed {
+		t.Fatalf("status = %s, want CONFIRMED", got.Status())
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderPaid)
+	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed)
 
 	if err := srv.HandlePaymentCompleted(ctx, uuid.NewString(), "pay-x"); err != nil {
 		t.Fatalf("unknown order must be skipped, got %v", err)
@@ -210,8 +210,8 @@ func TestManualStatusChanges(t *testing.T) {
 	ctx := context.Background()
 	o := placeOrder(t, srv)
 
-	if _, err := srv.ChangeStatus(ctx, o.ID(), StatusPaid); !errors.Is(err, ErrInvalidTransition) {
-		t.Fatalf("PENDING -> PAID must be reserved to the saga, got %v", err)
+	if _, err := srv.ChangeStatus(ctx, o.ID(), StatusConfirmed); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("PENDING -> CONFIRMED must be reserved to the saga, got %v", err)
 	}
 
 	_ = srv.HandlePaymentCompleted(ctx, o.ID(), "pay-1")
@@ -223,7 +223,7 @@ func TestManualStatusChanges(t *testing.T) {
 	if _, err := srv.ChangeStatus(ctx, o.ID(), StatusCancelled); !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("DELIVERED -> CANCELLED error = %v, want %v", err, ErrInvalidTransition)
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderPaid, EventOrderStatusChanged, EventOrderStatusChanged)
+	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed, EventOrderStatusChanged, EventOrderStatusChanged)
 }
 
 func TestCancelPaidOrderRequestsRefund(t *testing.T) {

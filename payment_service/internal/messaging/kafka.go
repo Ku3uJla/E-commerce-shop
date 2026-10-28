@@ -89,8 +89,9 @@ type Handler func(ctx context.Context, env Envelope) error
 
 // Consume reads topic as part of consumer group groupID until ctx is done.
 // The offset is committed only after the handler succeeded (at-least-once),
-// so handlers must be idempotent. A message that keeps failing is logged and
-// skipped after maxAttempts so that it does not block the partition.
+// so handlers must be idempotent. A message that keeps failing (or cannot be
+// decoded) is moved to the dead letter topic <topic>.dlq after maxAttempts, so
+// that it neither blocks the partition nor is lost silently.
 func Consume(ctx context.Context, brokers []string, groupID, topic string, handle Handler) {
 	reader := kafka.NewReader(kafka.ReaderConfig{
 		Brokers:     brokers,
@@ -100,6 +101,16 @@ func Consume(ctx context.Context, brokers []string, groupID, topic string, handl
 		MaxWait:     500 * time.Millisecond,
 	})
 	defer reader.Close()
+
+	dlq := &kafka.Writer{
+		Addr:                   kafka.TCP(brokers...),
+		Topic:                  DeadLetterTopic(topic),
+		Balancer:               &kafka.Hash{},
+		RequiredAcks:           kafka.RequireAll,
+		AllowAutoTopicCreation: true,
+		BatchTimeout:           10 * time.Millisecond,
+	}
+	defer dlq.Close()
 
 	const maxAttempts = 5
 	log.Printf("consumer %s subscribed to %s", groupID, topic)
@@ -116,7 +127,8 @@ func Consume(ctx context.Context, brokers []string, groupID, topic string, handl
 
 		var env Envelope
 		if err := json.Unmarshal(msg.Value, &env); err != nil {
-			log.Printf("consumer %s: malformed message at %s/%d/%d skipped: %v", groupID, topic, msg.Partition, msg.Offset, err)
+			log.Printf("consumer %s: malformed message at %s/%d/%d -> dead letter queue: %v", groupID, topic, msg.Partition, msg.Offset, err)
+			deadLetter(ctx, dlq, groupID, msg, err)
 		} else {
 			for attempt := 1; attempt <= maxAttempts; attempt++ {
 				err = handle(ctx, env)
@@ -130,7 +142,8 @@ func Consume(ctx context.Context, brokers []string, groupID, topic string, handl
 				return // not committed: the message is redelivered after restart
 			}
 			if err != nil {
-				log.Printf("consumer %s: giving up on %s %s", groupID, env.Type, env.ID)
+				log.Printf("consumer %s: giving up on %s %s -> dead letter queue", groupID, env.Type, env.ID)
+				deadLetter(ctx, dlq, groupID, msg, err)
 			}
 		}
 
@@ -140,9 +153,33 @@ func Consume(ctx context.Context, brokers []string, groupID, topic string, handl
 	}
 }
 
-// EnsureTopics creates the topics if they do not exist yet. It retries while
-// the broker is starting up.
+// DeadLetterTopic is the topic that receives messages of topic which could
+// not be processed.
+func DeadLetterTopic(topic string) string { return topic + ".dlq" }
+
+// deadLetter copies a failed message to its dead letter topic together with
+// the failure reason and origin, so it can be inspected and replayed.
+func deadLetter(ctx context.Context, w *kafka.Writer, groupID string, msg kafka.Message, cause error) {
+	headers := append([]kafka.Header{}, msg.Headers...)
+	headers = append(headers,
+		kafka.Header{Key: "dlq-reason", Value: []byte(cause.Error())},
+		kafka.Header{Key: "dlq-origin", Value: []byte(fmt.Sprintf("%s/%d/%d", msg.Topic, msg.Partition, msg.Offset))},
+		kafka.Header{Key: "dlq-consumer-group", Value: []byte(groupID)},
+	)
+	err := w.WriteMessages(ctx, kafka.Message{Key: msg.Key, Value: msg.Value, Headers: headers})
+	if err != nil && ctx.Err() == nil {
+		log.Printf("consumer %s: could not write to %s: %v", groupID, w.Topic, err)
+	}
+}
+
+// EnsureTopics creates the topics (and a dead letter topic for each of them)
+// if they do not exist yet. It retries while the broker is starting up.
 func EnsureTopics(ctx context.Context, brokers []string, partitions int, topics ...string) error {
+	withDLQ := make([]string, 0, len(topics)*2)
+	for _, t := range topics {
+		withDLQ = append(withDLQ, t, DeadLetterTopic(t))
+	}
+	topics = withDLQ
 	var lastErr error
 	for attempt := 0; attempt < 30; attempt++ {
 		if lastErr = createTopics(brokers[0], partitions, topics); lastErr == nil {

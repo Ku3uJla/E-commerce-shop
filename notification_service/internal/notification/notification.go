@@ -45,11 +45,12 @@ func (LogSender) Send(_ context.Context, n Notification) error {
 
 // eventPayload is the union of the fields used from order/payment events.
 type eventPayload struct {
-	OrderID string `json:"orderId"`
-	UserID  string `json:"userId"`
-	Amount  int64  `json:"amount"`
-	Reason  string `json:"reason"`
-	Status  string `json:"status"`
+	OrderID     string `json:"orderId"`
+	UserID      string `json:"userId"`
+	Amount      int64  `json:"amount"`
+	TotalAmount int64  `json:"totalAmount"` // OrderCreated
+	Reason      string `json:"reason"`
+	Status      string `json:"status"`
 }
 
 // Service builds notifications from events and keeps the latest ones in
@@ -72,6 +73,9 @@ func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 	var p eventPayload
 	if err := json.Unmarshal(env.Payload, &p); err != nil || p.UserID == "" {
 		return nil // nothing to notify about
+	}
+	if p.Amount == 0 {
+		p.Amount = p.TotalAmount
 	}
 	message, ok := render(env.Type, p)
 	if !ok {
@@ -143,7 +147,7 @@ func render(eventType string, p eventPayload) (string, bool) {
 		return fmt.Sprintf("%s for order %s has been refunded.", money, short), true
 	case "OrderStatusChanged":
 		return fmt.Sprintf("Order %s is now %s.", short, p.Status), true
-	default: // e.g. OrderPaid duplicates PaymentCompleted for the user
+	default: // e.g. OrderConfirmed duplicates PaymentCompleted for the user
 		return "", false
 	}
 }

@@ -21,13 +21,13 @@ type OrderItem {
 }
 
 """
-Lifecycle state of an order. PENDING → PAID is driven by the payment saga.
+Lifecycle state of an order. PENDING → CONFIRMED is driven by the payment saga.
 """
 enum OrderStatus {
   "Created, waiting for the payment result."
   PENDING
   "Payment completed."
-  PAID
+  CONFIRMED
   "Handed over to delivery."
   SHIPPED
   "Received by the customer."

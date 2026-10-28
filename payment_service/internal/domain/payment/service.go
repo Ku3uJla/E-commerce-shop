@@ -53,19 +53,19 @@ func (srv *paymentSrv) HandleOrderCreated(ctx context.Context, e OrderCreatedPay
 		return err
 	}
 
-	chargeErr := srv.gateway.Charge(ctx, e.UserID, e.Amount)
+	chargeErr := srv.gateway.Charge(ctx, e.UserID, e.TotalAmount)
 	if chargeErr != nil && !errors.Is(chargeErr, ErrDeclined) {
 		return chargeErr // technical problem: retry the event
 	}
 
-	p := newPayment(e.OrderID, e.UserID, e.Amount, chargeErr)
+	p := newPayment(e.OrderID, e.UserID, e.TotalAmount, chargeErr)
 	if err := srv.repo.Create(ctx, p); err != nil {
 		if errors.Is(err, ErrAlreadyExists) { // a concurrent delivery won the race
 			return srv.HandleOrderCreated(ctx, e)
 		}
 		return err
 	}
-	log.Printf("payment: order %s amount %d -> %s %s", e.OrderID, e.Amount, p.Status, p.Reason)
+	log.Printf("payment: order %s amount %d -> %s %s", e.OrderID, e.TotalAmount, p.Status, p.Reason)
 	return srv.publishResult(ctx, p)
 }
 
@@ -111,10 +111,10 @@ func (srv *paymentSrv) publishResult(ctx context.Context, p *Payment) error {
 		StatusRefunded:  EventPaymentRefunded,
 	}[p.Status]
 	return srv.publisher.Publish(ctx, eventType, p.OrderID, ResultPayload{
-		OrderID:   p.OrderID,
-		UserID:    p.UserID,
-		PaymentID: p.ID,
-		Amount:    p.Amount,
-		Reason:    p.Reason,
+		OrderID:       p.OrderID,
+		UserID:        p.UserID,
+		TransactionID: p.ID,
+		Amount:        p.Amount,
+		Reason:        p.Reason,
 	})
 }

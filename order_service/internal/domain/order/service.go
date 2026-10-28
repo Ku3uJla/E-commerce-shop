@@ -63,6 +63,7 @@ func (srv *orderSrv) Place(ctx context.Context, userID string, items []Item) (*O
 	if err := srv.repo.Create(ctx, o, o.PullEvents()); err != nil {
 		return nil, err
 	}
+	log.Printf("saga: order %s created (%s, total %d), event OrderCreated queued", o.ID(), o.Status(), o.Total())
 	return o, nil
 }
 
@@ -95,7 +96,7 @@ func (srv *orderSrv) ChangeStatus(ctx context.Context, id string, status Status)
 }
 
 func (srv *orderSrv) HandlePaymentCompleted(ctx context.Context, orderID, paymentID string) error {
-	return srv.react(ctx, orderID, func(o *Order) bool { return o.MarkPaid(paymentID) })
+	return srv.react(ctx, orderID, func(o *Order) bool { return o.Confirm(paymentID) })
 }
 
 // HandlePaymentFailed runs the compensating transaction: cancel the order.
@@ -116,11 +117,16 @@ func (srv *orderSrv) react(ctx context.Context, orderID string, apply func(*Orde
 		if err != nil {
 			return err
 		}
+		before := o.Status()
 		if !apply(o) {
 			log.Printf("saga: order %s is %s, event ignored", orderID, o.Status())
 			return nil
 		}
-		err = srv.repo.Update(ctx, o, o.PullEvents())
+		events := o.PullEvents()
+		err = srv.repo.Update(ctx, o, events)
+		if err == nil {
+			log.Printf("saga: order %s %s -> %s, event %s queued", orderID, before, o.Status(), events[len(events)-1].Type)
+		}
 		if !errors.Is(err, ErrConcurrentUpdate) {
 			return err
 		}

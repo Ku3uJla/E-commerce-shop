@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"order_service/internal/domain/order"
 	"order_service/internal/messaging"
@@ -58,7 +61,17 @@ func (OutboxModel) TableName() string { return "outbox" }
 
 // Connect opens a PostgreSQL connection with the given DSN.
 func Connect(dsn string) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	return gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: quietLogger()})
+}
+
+// quietLogger keeps GORM warnings but does not log "record not found": a
+// missing row is a normal answer (e.g. the idempotency lookups of the saga).
+func quietLogger() logger.Interface {
+	return logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  logger.Warn,
+		IgnoreRecordNotFoundError: true,
+	})
 }
 
 // EnsureDatabase creates the database if it does not exist yet. initdb scripts
@@ -86,7 +99,11 @@ func EnsureDatabase(adminDSN, name string) error {
 
 // AutoMigrate creates or updates the orders schema.
 func AutoMigrate(db *gorm.DB) error {
-	return db.AutoMigrate(&OrderModel{}, &OrderItemModel{}, &OutboxModel{})
+	if err := db.AutoMigrate(&OrderModel{}, &OrderItemModel{}, &OutboxModel{}); err != nil {
+		return err
+	}
+	// The PAID status was renamed to CONFIRMED; convert rows created earlier.
+	return db.Exec("UPDATE orders SET status = 'CONFIRMED' WHERE status = 'PAID'").Error
 }
 
 type orderRepository struct {

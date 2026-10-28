@@ -5,7 +5,7 @@ info:
   description: >
     Customer orders. A new order is PENDING and starts the payment saga
     (choreography over Kafka): `OrderCreated` → Payment → `PaymentCompleted`
-    (order becomes PAID) or `PaymentFailed` (compensation: order becomes CANCELLED).
+    (order becomes CONFIRMED) or `PaymentFailed` (compensation: order becomes CANCELLED).
     Events are published from a transactional outbox to topic `order.events`.
 servers:
   - url: /
@@ -32,7 +32,7 @@ paths:
       summary: Place an order
       description: >
         Prices the items with the Catalog service and stores the order as PENDING.
-        The payment result arrives asynchronously; poll the order to see PAID or CANCELLED.
+        The payment result arrives asynchronously; poll the order to see CONFIRMED or CANCELLED.
       operationId: createOrder
       requestBody:
         required: true
@@ -56,9 +56,9 @@ paths:
       tags: [orders]
       summary: Change the status of an order
       description: >
-        Allowed transitions: PENDING → CANCELLED, PAID → SHIPPED | CANCELLED,
-        SHIPPED → DELIVERED. PENDING → PAID is done only by the payment saga.
-        Cancelling a PAID order makes the Payment service refund it.
+        Allowed transitions: PENDING → CANCELLED, CONFIRMED → SHIPPED | CANCELLED,
+        SHIPPED → DELIVERED. PENDING → CONFIRMED is done only by the payment saga.
+        Cancelling a CONFIRMED order makes the Payment service refund it.
       operationId: changeOrderStatus
       parameters:
         - name: id
@@ -123,7 +123,7 @@ components:
   schemas:
     OrderStatus:
       type: string
-      enum: [PENDING, PAID, SHIPPED, DELIVERED, CANCELLED]
+      enum: [PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED]
     OrderItem:
       type: object
       required: [productId, quantity]

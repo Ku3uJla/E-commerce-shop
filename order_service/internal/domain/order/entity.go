@@ -27,7 +27,7 @@ type Status string
 
 const (
 	StatusPending   Status = "PENDING"   // created, waiting for payment
-	StatusPaid      Status = "PAID"      // payment completed
+	StatusConfirmed Status = "CONFIRMED" // payment completed
 	StatusShipped   Status = "SHIPPED"   // handed over to delivery
 	StatusDelivered Status = "DELIVERED" // received by the customer
 	StatusCancelled Status = "CANCELLED" // payment failed or cancelled by request
@@ -36,18 +36,18 @@ const (
 // ParseStatus validates a raw status value.
 func ParseStatus(raw string) (Status, error) {
 	switch s := Status(raw); s {
-	case StatusPending, StatusPaid, StatusShipped, StatusDelivered, StatusCancelled:
+	case StatusPending, StatusConfirmed, StatusShipped, StatusDelivered, StatusCancelled:
 		return s, nil
 	}
 	return "", ErrInvalidStatus
 }
 
-// manualTransitions are the changes allowed through the API. PENDING → PAID
+// manualTransitions are the changes allowed through the API. PENDING → CONFIRMED
 // is deliberately absent: only the payment saga may mark an order as paid.
 var manualTransitions = map[Status][]Status{
-	StatusPending: {StatusCancelled},
-	StatusPaid:    {StatusShipped, StatusCancelled},
-	StatusShipped: {StatusDelivered},
+	StatusPending:   {StatusCancelled},
+	StatusConfirmed: {StatusShipped, StatusCancelled},
+	StatusShipped:   {StatusDelivered},
 }
 
 // Item is a single order line with the unit price captured at order time.
@@ -142,16 +142,16 @@ func Reconstitute(id, userID string, status Status, total int64, cancelReason, p
 	}
 }
 
-// MarkPaid is the happy path of the saga. It returns false when the order is
+// Confirm is the happy path of the saga. It returns false when the order is
 // no longer waiting for payment (duplicate or late event), which is a no-op.
-func (o *Order) MarkPaid(paymentID string) bool {
+func (o *Order) Confirm(paymentID string) bool {
 	if o.status != StatusPending {
 		return false
 	}
-	o.status = StatusPaid
+	o.status = StatusConfirmed
 	o.paymentID = paymentID
 	o.touch()
-	o.record(EventOrderPaid, OrderPaidPayload{
+	o.record(EventOrderConfirmed, OrderConfirmedPayload{
 		OrderID: o.id, UserID: o.userID, PaymentID: paymentID, Amount: o.total,
 	})
 	return true
@@ -223,7 +223,9 @@ func (o *Order) createdPayload() OrderCreatedPayload {
 	for _, it := range o.items {
 		items = append(items, OrderItemPayload{ProductID: it.productID, Quantity: it.quantity, UnitPrice: it.unitPrice})
 	}
-	return OrderCreatedPayload{OrderID: o.id, UserID: o.userID, Amount: o.total, Items: items}
+	return OrderCreatedPayload{
+		OrderID: o.id, UserID: o.userID, TotalAmount: o.total, CreatedAt: o.createdAt, Items: items,
+	}
 }
 
 func (o *Order) ID() string           { return o.id }

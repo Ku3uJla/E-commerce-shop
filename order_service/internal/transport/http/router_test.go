@@ -166,8 +166,8 @@ func TestChangeStatus(t *testing.T) {
 	if got := patch("BOGUS"); got != 400 {
 		t.Errorf("unknown status: %d, want 400", got)
 	}
-	if got := patch("PAID"); got != 409 {
-		t.Errorf("PENDING -> PAID: %d, want 409 (reserved to the saga)", got)
+	if got := patch("CONFIRMED"); got != 409 {
+		t.Errorf("PENDING -> CONFIRMED: %d, want 409 (reserved to the saga)", got)
 	}
 	if got := patch("CANCELLED"); got != 200 {
 		t.Errorf("PENDING -> CANCELLED: %d, want 200", got)

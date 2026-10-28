@@ -3,9 +3,9 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\saga-demo.ps1
 #
-# Scenario 1: cheap order   -> PaymentCompleted -> order PAID
+# Scenario 1: cheap order   -> PaymentCompleted -> order CONFIRMED
 # Scenario 2: costly order  -> PaymentFailed    -> compensation: order CANCELLED
-# Scenario 3: cancel a PAID order               -> PaymentRefunded
+# Scenario 3: cancel a CONFIRMED order               -> PaymentRefunded
 
 param([string]$BaseUrl = "http://localhost:8080")
 
@@ -34,13 +34,13 @@ $costly = Post "/api/catalog/products" @{ name = "Laptop"; description = "demo";
 Write-Host "== Scenario 1: payment succeeds"
 $o1 = Post "/api/orders" @{ userId = $userId; items = @(@{ productId = $cheap.id; quantity = 2 }) }
 Write-Host "created $($o1.id): $($o1.status), total $($o1.total / 100)"
-$o1 = Wait-OrderStatus $o1.id @("PAID", "CANCELLED")
+$o1 = Wait-OrderStatus $o1.id @("CONFIRMED", "CANCELLED")
 Write-Host "saga result: $($o1.status) (payment $($o1.paymentId))`n"
 
 Write-Host "== Scenario 2: payment fails -> compensation"
 $o2 = Post "/api/orders" @{ userId = $userId; items = @(@{ productId = $costly.id; quantity = 1 }) }
 Write-Host "created $($o2.id): $($o2.status), total $($o2.total / 100)"
-$o2 = Wait-OrderStatus $o2.id @("PAID", "CANCELLED")
+$o2 = Wait-OrderStatus $o2.id @("CONFIRMED", "CANCELLED")
 Write-Host "saga result: $($o2.status) - $($o2.cancelReason)`n"
 
 Write-Host "== Scenario 3: cancel a paid order -> refund"

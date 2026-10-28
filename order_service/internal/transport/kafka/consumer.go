@@ -18,7 +18,7 @@ func PaymentEventsHandler(svc order.Service) messaging.Handler {
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
 				return nil // malformed payload: retrying will not help
 			}
-			return svc.HandlePaymentCompleted(ctx, p.OrderID, p.PaymentID)
+			return svc.HandlePaymentCompleted(ctx, p.OrderID, p.TransactionID)
 		case order.EventPaymentFailed:
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
 				return nil

@@ -79,6 +79,9 @@ func (r *OutboxRelay) publishBatch(ctx context.Context) (int, error) {
 			return err
 		}
 		published = len(rows)
+		for _, m := range msgs {
+			log.Printf("outbox: published %s to %s (order %s)", m.Envelope.Type, m.Topic, m.Key)
+		}
 		return tx.Model(&OutboxModel{}).Where("seq IN ?", seqs).Update("published_at", time.Now().UTC()).Error
 	})
 	return published, err

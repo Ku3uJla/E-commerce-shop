@@ -29,7 +29,7 @@ func TestFailedPaymentFlowNotifiesUser(t *testing.T) {
 	sender := &recordingSender{}
 	svc := NewService(sender)
 	ctx := context.Background()
-	base := map[string]any{"orderId": "12345678-aaaa", "userId": "u1", "amount": 25000}
+	base := map[string]any{"orderId": "12345678-aaaa", "userId": "u1", "totalAmount": 25000}
 
 	events := []messaging.Envelope{
 		envelope(t, "OrderCreated", base),
@@ -62,7 +62,7 @@ func TestIgnoresIrrelevantEvents(t *testing.T) {
 	sender := &recordingSender{}
 	svc := NewService(sender)
 
-	_ = svc.Handle(context.Background(), envelope(t, "OrderPaid", map[string]any{"orderId": "o", "userId": "u"}))
+	_ = svc.Handle(context.Background(), envelope(t, "OrderConfirmed", map[string]any{"orderId": "o", "userId": "u"}))
 	bad := messaging.Envelope{Type: "OrderCreated", Payload: json.RawMessage(`not json`)}
 	if err := svc.Handle(context.Background(), bad); err != nil {
 		t.Fatalf("malformed event must be skipped, got %v", err)

@@ -15,9 +15,9 @@ const (
 
 // OrderCreatedPayload is consumed from order.events.
 type OrderCreatedPayload struct {
-	OrderID string `json:"orderId"`
-	UserID  string `json:"userId"`
-	Amount  int64  `json:"amount"`
+	OrderID     string `json:"orderId"`
+	UserID      string `json:"userId"`
+	TotalAmount int64  `json:"totalAmount"`
 }
 
 // OrderCancelledPayload is consumed from order.events.
@@ -29,9 +29,9 @@ type OrderCancelledPayload struct {
 
 // ResultPayload is published to payment.events for every payment outcome.
 type ResultPayload struct {
-	OrderID   string `json:"orderId"`
-	UserID    string `json:"userId"`
-	PaymentID string `json:"paymentId"`
-	Amount    int64  `json:"amount"`
-	Reason    string `json:"reason,omitempty"`
+	OrderID       string `json:"orderId"`
+	UserID        string `json:"userId"`
+	TransactionID string `json:"transactionId"`
+	Amount        int64  `json:"amount"`
+	Reason        string `json:"reason,omitempty"`
 }

@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"log"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"payment_service/internal/domain/payment"
 )
@@ -31,7 +34,17 @@ func (PaymentModel) TableName() string { return "payments" }
 
 // Connect opens a PostgreSQL connection with the given DSN.
 func Connect(dsn string) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	return gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: quietLogger()})
+}
+
+// quietLogger keeps GORM warnings but does not log "record not found": a
+// missing row is a normal answer (e.g. the idempotency lookups of the saga).
+func quietLogger() logger.Interface {
+	return logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  logger.Warn,
+		IgnoreRecordNotFoundError: true,
+	})
 }
 
 // EnsureDatabase creates the database if it does not exist yet.
