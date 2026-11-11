@@ -25,6 +25,10 @@ const sandboxHTML = `<!doctype html>
     new window.EmbeddedSandbox({
       target: "#sandbox",
       initialEndpoint: location.origin + location.pathname,
+      initialState: {
+        document: "query OrdersByUser($userId: ID!) {\n  ordersByUserId(userId: $userId) {\n    id\n    userId\n    createdAt\n    items {\n      quantity\n      product {\n        id\n        name\n        price\n      }\n    }\n  }\n}",
+        variables: { userId: "11111111-1111-1111-1111-111111111111" },
+      },
     });
   </script>
 </body>

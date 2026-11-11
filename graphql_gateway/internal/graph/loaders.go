@@ -13,7 +13,6 @@ type ProductFetcher interface {
 	GetMany(ctx context.Context, ids []string) ([]clients.Product, error)
 }
 
-// one set of loaders per request, so the cache can't leak between users
 type Loaders struct {
 	Product *dataloader.Loader[string, clients.Product]
 }
@@ -45,7 +44,7 @@ func productBatchFn(catalog ProductFetcher) dataloader.BatchFunc[string, clients
 		for _, p := range products {
 			byID[p.ID] = p
 		}
-		// the loader wants results in key order
+
 		for i, id := range ids {
 			if p, ok := byID[id]; ok {
 				results[i] = &dataloader.Result[clients.Product]{Data: p}

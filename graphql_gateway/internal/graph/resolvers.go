@@ -37,8 +37,6 @@ func (r *RootResolver) OrdersByUserId(ctx context.Context, args struct{ UserID g
 		return nil, toGraphQLError(err)
 	}
 
-	// queue all product ids now so the loader makes one Catalog call
-// instead of one per item
 	var ids []string
 	for _, o := range orders {
 		for _, it := range o.Items {
