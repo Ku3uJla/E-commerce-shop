@@ -4,23 +4,22 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 )
 
-// Config holds all runtime settings for the order service.
+// Config содержит все настройки сервиса заказов, считываемые при запуске.
 type Config struct {
 	HTTPAddr    string
 	ServiceName string
 	ServicePort int
 	ConsulAddr  string
-	// CatalogURL is used to price order items.
+	// CatalogURL используется для расчёта цен позиций заказа.
 	CatalogURL string
-	// KafkaBrokers is a comma-separated list of host:port.
-	KafkaBrokers []string
-	DB           DBConfig
+	// RabbitMQURL – строка подключения к брокеру по AMQP.
+	RabbitMQURL string
+	DB          DBConfig
 }
 
-// DBConfig holds PostgreSQL connection settings.
+// DBConfig содержит параметры подключения к PostgreSQL.
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -30,7 +29,7 @@ type DBConfig struct {
 	SSLMode  string
 }
 
-// DSN renders the PostgreSQL connection string.
+// DSN формирует строку подключения к PostgreSQL.
 func (c DBConfig) DSN() string {
 	return fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
@@ -38,15 +37,16 @@ func (c DBConfig) DSN() string {
 	)
 }
 
-// Load reads configuration from the environment, applying sensible defaults.
+// Load читает конфигурацию из переменных окружения, подставляя разумные значения
+// по умолчанию.
 func Load() Config {
 	return Config{
-		HTTPAddr:     getEnv("HTTP_ADDR", ":8082"),
-		ServiceName:  getEnv("SERVICE_NAME", "order-service"),
-		ServicePort:  getEnvInt("SERVICE_PORT", 8082),
-		ConsulAddr:   getEnv("CONSUL_ADDR", "consul:8500"),
-		CatalogURL:   getEnv("CATALOG_SERVICE_URL", "http://localhost:8081"),
-		KafkaBrokers: strings.Split(getEnv("KAFKA_BROKERS", "localhost:9092"), ","),
+		HTTPAddr:    getEnv("HTTP_ADDR", ":8082"),
+		ServiceName: getEnv("SERVICE_NAME", "order-service"),
+		ServicePort: getEnvInt("SERVICE_PORT", 8082),
+		ConsulAddr:  getEnv("CONSUL_ADDR", "consul:8500"),
+		CatalogURL:  getEnv("CATALOG_SERVICE_URL", "http://localhost:8081"),
+		RabbitMQURL: getEnv("RABBITMQ_URL", "amqp://shop:shop@localhost:5672/"),
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
 			Port:     getEnv("DB_PORT", "5432"),

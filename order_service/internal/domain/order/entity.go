@@ -22,18 +22,18 @@ var (
 	ErrConcurrentUpdate  = errors.New("order was modified concurrently")
 )
 
-// Status is the lifecycle state of an order.
+// Status – состояние жизненного цикла заказа.
 type Status string
 
 const (
-	StatusPending   Status = "PENDING"   // created, waiting for payment
-	StatusConfirmed Status = "CONFIRMED" // payment completed
-	StatusShipped   Status = "SHIPPED"   // handed over to delivery
-	StatusDelivered Status = "DELIVERED" // received by the customer
-	StatusCancelled Status = "CANCELLED" // payment failed or cancelled by request
+	StatusPending   Status = "PENDING"   // создан, ожидает оплаты
+	StatusConfirmed Status = "CONFIRMED" // оплата прошла
+	StatusShipped   Status = "SHIPPED"   // передан в доставку
+	StatusDelivered Status = "DELIVERED" // получен клиентом
+	StatusCancelled Status = "CANCELLED" // оплата не прошла или заказ отменён по запросу
 )
 
-// ParseStatus validates a raw status value.
+// ParseStatus проверяет исходное значение статуса.
 func ParseStatus(raw string) (Status, error) {
 	switch s := Status(raw); s {
 	case StatusPending, StatusConfirmed, StatusShipped, StatusDelivered, StatusCancelled:
@@ -42,22 +42,24 @@ func ParseStatus(raw string) (Status, error) {
 	return "", ErrInvalidStatus
 }
 
-// manualTransitions are the changes allowed through the API. PENDING → CONFIRMED
-// is deliberately absent: only the payment saga may mark an order as paid.
+// manualTransitions – изменения статуса, разрешённые через API. Переход PENDING
+// → CONFIRMED намеренно отсутствует: пометить заказ оплаченным может только сага
+// оплаты.
 var manualTransitions = map[Status][]Status{
 	StatusPending:   {StatusCancelled},
 	StatusConfirmed: {StatusShipped, StatusCancelled},
 	StatusShipped:   {StatusDelivered},
 }
 
-// Item is a single order line with the unit price captured at order time.
+// Item – одна позиция заказа с ценой за единицу, зафиксированной на момент
+// заказа.
 type Item struct {
 	productID string
 	quantity  int
-	unitPrice int64 // cents
+	unitPrice int64 // в копейках
 }
 
-// NewItem validates and builds an order line (price is filled in later).
+// NewItem проверяет и создаёт позицию заказа (цена заполняется позже).
 func NewItem(productID string, quantity int) (Item, error) {
 	if _, err := uuid.Parse(productID); err != nil {
 		return Item{}, ErrInvalidID
@@ -68,7 +70,7 @@ func NewItem(productID string, quantity int) (Item, error) {
 	return Item{productID: productID, quantity: quantity}, nil
 }
 
-// ReconstituteItem rebuilds an order line from persisted state.
+// ReconstituteItem восстанавливает позицию заказа из сохранённого состояния.
 func ReconstituteItem(productID string, quantity int, unitPrice int64) Item {
 	return Item{productID: productID, quantity: quantity, unitPrice: unitPrice}
 }
@@ -77,13 +79,13 @@ func (i Item) ProductID() string { return i.productID }
 func (i Item) Quantity() int     { return i.quantity }
 func (i Item) UnitPrice() int64  { return i.unitPrice }
 
-// Order is the aggregate root of the ordering domain. State changes record
-// domain events which the repository stores in the outbox atomically.
+// Order – корневой агрегат домена заказов. Изменения состояния записывают
+// доменные события, которые репозиторий атомарно сохраняет в outbox.
 type Order struct {
 	id           string
 	userID       string
 	status       Status
-	total        int64 // cents
+	total        int64 // в копейках
 	cancelReason string
 	paymentID    string
 	createdAt    time.Time
@@ -94,8 +96,8 @@ type Order struct {
 	events []Event
 }
 
-// New creates a PENDING order. Lines for the same product are merged and
-// priced with the given catalog prices (cents).
+// New создаёт заказ в статусе PENDING. Позиции одного товара объединяются, цены
+// берутся из переданных цен каталога (в копейках).
 func New(userID string, items []Item, prices map[string]int64) (*Order, error) {
 	if _, err := uuid.Parse(userID); err != nil {
 		return nil, ErrInvalidID
@@ -132,7 +134,7 @@ func New(userID string, items []Item, prices map[string]int64) (*Order, error) {
 	return o, nil
 }
 
-// Reconstitute rebuilds an order from persisted state.
+// Reconstitute восстанавливает заказ из сохранённого состояния.
 func Reconstitute(id, userID string, status Status, total int64, cancelReason, paymentID string,
 	createdAt, updatedAt time.Time, version int, items []Item) *Order {
 	return &Order{
@@ -142,8 +144,8 @@ func Reconstitute(id, userID string, status Status, total int64, cancelReason, p
 	}
 }
 
-// Confirm is the happy path of the saga. It returns false when the order is
-// no longer waiting for payment (duplicate or late event), which is a no-op.
+// Confirm – успешный путь саги. Возвращает false, если заказ уже не ждёт оплаты
+// (повторное или запоздавшее событие); в этом случае ничего не происходит.
 func (o *Order) Confirm(paymentID string) bool {
 	if o.status != StatusPending {
 		return false
@@ -157,8 +159,8 @@ func (o *Order) Confirm(paymentID string) bool {
 	return true
 }
 
-// CancelByPayment is the compensating action of the saga: the payment failed,
-// so the order is cancelled. No-op unless the order is still PENDING.
+// CancelByPayment – компенсирующее действие саги: оплата не прошла, поэтому
+// заказ отменяется. Ничего не делает, если заказ уже не PENDING.
 func (o *Order) CancelByPayment(reason string) bool {
 	if o.status != StatusPending {
 		return false
@@ -167,7 +169,7 @@ func (o *Order) CancelByPayment(reason string) bool {
 	return true
 }
 
-// ChangeStatus applies a manual status change requested through the API.
+// ChangeStatus применяет ручное изменение статуса, запрошенное через API.
 func (o *Order) ChangeStatus(target Status) error {
 	if target == o.status {
 		return nil
@@ -199,7 +201,8 @@ func (o *Order) cancel(reason string) {
 	o.status = StatusCancelled
 	o.cancelReason = reason
 	o.touch()
-	// When the order was already paid, Payment reacts to this event with a refund.
+	// Если заказ уже был оплачен, сервис оплаты реагирует на это событие
+	// возвратом денег.
 	o.record(EventOrderCancelled, OrderCancelledPayload{
 		OrderID: o.id, UserID: o.userID, Reason: reason, PaymentID: o.paymentID,
 	})
@@ -211,7 +214,7 @@ func (o *Order) record(eventType string, payload any) {
 	o.events = append(o.events, Event{Type: eventType, AggregateID: o.id, Payload: payload})
 }
 
-// PullEvents returns and clears the recorded domain events.
+// PullEvents возвращает и очищает накопленные доменные события.
 func (o *Order) PullEvents() []Event {
 	events := o.events
 	o.events = nil

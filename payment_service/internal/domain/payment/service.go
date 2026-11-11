@@ -7,20 +7,20 @@ import (
 	"time"
 )
 
-// Repository persists payments. Create returns ErrAlreadyExists when the
-// order already has a payment (unique order_id).
+// Repository сохраняет платежи. Create возвращает ErrAlreadyExists, если у
+// заказа уже есть платёж (уникальный order_id).
 type Repository interface {
 	Create(ctx context.Context, p *Payment) error
 	Update(ctx context.Context, p *Payment) error
 	GetByOrderID(ctx context.Context, orderID string) (*Payment, error)
 }
 
-// Publisher sends an event to payment.events keyed by order id.
+// Publisher отправляет событие в payment.events с ключом – id заказа.
 type Publisher interface {
 	Publish(ctx context.Context, eventType, key string, payload any) error
 }
 
-// Service implements the payment step of the saga.
+// Service реализует шаг оплаты в саге.
 type Service interface {
 	HandleOrderCreated(ctx context.Context, e OrderCreatedPayload) error
 	HandleOrderCancelled(ctx context.Context, e OrderCancelledPayload) error
@@ -37,12 +37,12 @@ func NewService(repo Repository, gateway Gateway, publisher Publisher) *paymentS
 	return &paymentSrv{repo: repo, gateway: gateway, publisher: publisher}
 }
 
-// HandleOrderCreated charges the customer and reports the outcome.
+// HandleOrderCreated списывает деньги с клиента и сообщает результат.
 //
-// Idempotency: the payment is stored before the result is published. If the
-// event is redelivered (e.g. publishing failed or the service crashed), the
-// stored payment is found and its outcome is re-published, so the customer is
-// never charged twice.
+// Идемпотентность: платёж сохраняется до публикации результата. Если событие
+// доставлено повторно (например, публикация не удалась или сервис упал),
+// сохранённый платёж находится и его исход публикуется заново, поэтому клиента
+// никогда не спишут дважды.
 func (srv *paymentSrv) HandleOrderCreated(ctx context.Context, e OrderCreatedPayload) error {
 	existing, err := srv.repo.GetByOrderID(ctx, e.OrderID)
 	switch {
@@ -55,12 +55,12 @@ func (srv *paymentSrv) HandleOrderCreated(ctx context.Context, e OrderCreatedPay
 
 	chargeErr := srv.gateway.Charge(ctx, e.UserID, e.TotalAmount)
 	if chargeErr != nil && !errors.Is(chargeErr, ErrDeclined) {
-		return chargeErr // technical problem: retry the event
+		return chargeErr // техническая проблема: повторяем событие
 	}
 
 	p := newPayment(e.OrderID, e.UserID, e.TotalAmount, chargeErr)
 	if err := srv.repo.Create(ctx, p); err != nil {
-		if errors.Is(err, ErrAlreadyExists) { // a concurrent delivery won the race
+		if errors.Is(err, ErrAlreadyExists) { // параллельная доставка успела раньше
 			return srv.HandleOrderCreated(ctx, e)
 		}
 		return err
@@ -69,8 +69,8 @@ func (srv *paymentSrv) HandleOrderCreated(ctx context.Context, e OrderCreatedPay
 	return srv.publishResult(ctx, p)
 }
 
-// HandleOrderCancelled is the compensation on the payment side: when a paid
-// order gets cancelled, the money is refunded.
+// HandleOrderCancelled – компенсация на стороне оплаты: при отмене оплаченного
+// заказа деньги возвращаются.
 func (srv *paymentSrv) HandleOrderCancelled(ctx context.Context, e OrderCancelledPayload) error {
 	p, err := srv.repo.GetByOrderID(ctx, e.OrderID)
 	if errors.Is(err, ErrPaymentNotFound) {
@@ -82,9 +82,9 @@ func (srv *paymentSrv) HandleOrderCancelled(ctx context.Context, e OrderCancelle
 
 	switch p.Status {
 	case StatusFailed:
-		return nil // nothing was charged
+		return nil // ничего не списывалось
 	case StatusRefunded:
-		return srv.publishResult(ctx, p) // redelivery: make sure the result is out
+		return srv.publishResult(ctx, p) // повторная доставка: убеждаемся, что результат опубликован
 	}
 
 	if err := srv.gateway.Refund(ctx, p.ID, p.Amount); err != nil {

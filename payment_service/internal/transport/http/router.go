@@ -21,8 +21,8 @@ type paymentResponse struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// NewRouter wires the payment service HTTP routes. Payments are created only
-// by the saga (Kafka); HTTP is read-only.
+// NewRouter подключает HTTP-маршруты сервиса оплаты. Платежи создаются только
+// сагой (RabbitMQ); HTTP только для чтения.
 func NewRouter(svc payment.Service, instanceID string) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 

@@ -4,25 +4,26 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 )
 
-// Config holds all runtime settings for the payment service.
+// Config содержит все настройки сервиса оплаты, считываемые при запуске.
 type Config struct {
 	HTTPAddr    string
 	ServiceName string
 	ServicePort int
 	ConsulAddr  string
-	// KafkaBrokers is a comma-separated list of host:port.
-	KafkaBrokers []string
-	// MaxAmount (cents): the simulated gateway declines bigger payments.
+	// RabbitMQURL – строка подключения к брокеру по AMQP.
+	RabbitMQURL string
+	// MaxAmount (в копейках): имитация шлюза отклоняет платежи больше этой
+	// суммы.
 	MaxAmount int64
-	// FailureRate (0..1): share of payments the simulated gateway declines at random.
+	// FailureRate (0..1): доля платежей, которые имитация шлюза отклоняет
+	// случайно.
 	FailureRate float64
 	DB          DBConfig
 }
 
-// DBConfig holds PostgreSQL connection settings.
+// DBConfig содержит параметры подключения к PostgreSQL.
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -32,7 +33,7 @@ type DBConfig struct {
 	SSLMode  string
 }
 
-// DSN renders the PostgreSQL connection string.
+// DSN формирует строку подключения к PostgreSQL.
 func (c DBConfig) DSN() string {
 	return fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
@@ -40,16 +41,17 @@ func (c DBConfig) DSN() string {
 	)
 }
 
-// Load reads configuration from the environment, applying sensible defaults.
+// Load читает конфигурацию из переменных окружения, подставляя разумные значения
+// по умолчанию.
 func Load() Config {
 	return Config{
-		HTTPAddr:     getEnv("HTTP_ADDR", ":8083"),
-		ServiceName:  getEnv("SERVICE_NAME", "payment-service"),
-		ServicePort:  getEnvInt("SERVICE_PORT", 8083),
-		ConsulAddr:   getEnv("CONSUL_ADDR", "consul:8500"),
-		KafkaBrokers: strings.Split(getEnv("KAFKA_BROKERS", "localhost:9092"), ","),
-		MaxAmount:    int64(getEnvInt("PAYMENT_MAX_AMOUNT", 100000)),
-		FailureRate:  getEnvFloat("PAYMENT_FAILURE_RATE", 0),
+		HTTPAddr:    getEnv("HTTP_ADDR", ":8083"),
+		ServiceName: getEnv("SERVICE_NAME", "payment-service"),
+		ServicePort: getEnvInt("SERVICE_PORT", 8083),
+		ConsulAddr:  getEnv("CONSUL_ADDR", "consul:8500"),
+		RabbitMQURL: getEnv("RABBITMQ_URL", "amqp://shop:shop@localhost:5672/"),
+		MaxAmount:   int64(getEnvInt("PAYMENT_MAX_AMOUNT", 100000)),
+		FailureRate: getEnvFloat("PAYMENT_FAILURE_RATE", 0),
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
 			Port:     getEnv("DB_PORT", "5432"),

@@ -2,31 +2,31 @@ package dto
 
 import "time"
 
-// ItemRequest is a single order line in a create request.
+// ItemRequest – одна позиция заказа в запросе на создание.
 type ItemRequest struct {
 	ProductID string `json:"productId"`
 	Quantity  int    `json:"quantity"`
 }
 
-// CreateOrderRequest is the payload accepted by the create endpoint.
+// CreateOrderRequest – тело запроса эндпоинта создания заказа.
 type CreateOrderRequest struct {
 	UserID string        `json:"userId"`
 	Items  []ItemRequest `json:"items"`
 }
 
-// ChangeStatusRequest is the payload accepted by the status endpoint.
+// ChangeStatusRequest – тело запроса эндпоинта смены статуса.
 type ChangeStatusRequest struct {
 	Status string `json:"status"`
 }
 
-// ItemResponse is the public representation of an order line.
+// ItemResponse – публичное представление позиции заказа.
 type ItemResponse struct {
 	ProductID string `json:"productId"`
 	Quantity  int    `json:"quantity"`
 	UnitPrice int64  `json:"unitPrice"`
 }
 
-// OrderResponse is the public representation of an order.
+// OrderResponse – публичное представление заказа.
 type OrderResponse struct {
 	ID           string         `json:"id"`
 	UserID       string         `json:"userId"`
@@ -39,13 +39,13 @@ type OrderResponse struct {
 	Items        []ItemResponse `json:"items"`
 }
 
-// OrderListResponse wraps a list of orders.
+// OrderListResponse оборачивает список заказов.
 type OrderListResponse struct {
 	Items []OrderResponse `json:"items"`
 	Count int             `json:"count"`
 }
 
-// ErrorResponse is the unified error envelope.
+// ErrorResponse – единый формат ошибки.
 type ErrorResponse struct {
 	Error string `json:"error"`
 }

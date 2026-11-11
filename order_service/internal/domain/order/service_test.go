@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// fakeRepo stores orders in memory and keeps every event that would have
-// gone to the outbox.
+// fakeRepo хранит заказы в памяти и запоминает каждое событие, которое попало бы
+// в outbox.
 type fakeRepo struct {
 	items  map[string]*Order
 	outbox []Event
@@ -56,7 +56,7 @@ func (r *fakeRepo) eventTypes() []string {
 	return types
 }
 
-// fakeCatalog prices every known product.
+// fakeCatalog возвращает цену для каждого известного товара.
 type fakeCatalog map[string]int64
 
 func (c fakeCatalog) Prices(_ context.Context, ids []string) (map[string]int64, error) {
@@ -150,7 +150,7 @@ func TestPlaceValidation(t *testing.T) {
 	if _, err := NewItem(p1, 0); !errors.Is(err, ErrInvalidQuantity) {
 		t.Fatalf("NewItem(qty 0) error = %v, want %v", err, ErrInvalidQuantity)
 	}
-	assertEvents(t, repo) // nothing published for rejected orders
+	assertEvents(t, repo) // для отклонённых заказов ничего не публикуется
 }
 
 func TestSagaPaymentCompleted(t *testing.T) {
@@ -189,7 +189,8 @@ func TestSagaIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	o := placeOrder(t, srv)
 
-	// Kafka delivers at least once: duplicates and late results are no-ops.
+	// RabbitMQ доставляет как минимум один раз: дубликаты и запоздавшие
+	// результаты ничего не меняют.
 	_ = srv.HandlePaymentCompleted(ctx, o.ID(), "pay-1")
 	_ = srv.HandlePaymentCompleted(ctx, o.ID(), "pay-1")
 	_ = srv.HandlePaymentFailed(ctx, o.ID(), "late failure")

@@ -12,7 +12,7 @@ var (
 	ErrAlreadyExists   = errors.New("payment for this order already exists")
 )
 
-// Status is the state of a payment.
+// Status – состояние платежа.
 type Status string
 
 const (
@@ -21,15 +21,15 @@ const (
 	StatusRefunded  Status = "REFUNDED"
 )
 
-// Payment is the result of charging the customer for one order. There is at
-// most one payment per order, which makes the saga step idempotent.
+// Payment – результат списания денег с клиента за один заказ. На заказ
+// приходится не более одного платежа, что делает шаг саги идемпотентным.
 type Payment struct {
 	ID        string
 	OrderID   string
 	UserID    string
-	Amount    int64 // cents
+	Amount    int64 // в копейках
 	Status    Status
-	Reason    string // why the payment failed
+	Reason    string // почему платёж не прошёл
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

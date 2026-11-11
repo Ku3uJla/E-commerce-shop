@@ -1,6 +1,6 @@
 package payment
 
-// Kafka topics and event types of the order saga (see order_service).
+// Топики RabbitMQ (exchanges) и типы событий саги заказа (см. order_service).
 const (
 	TopicOrderEvents   = "order.events"
 	TopicPaymentEvents = "payment.events"
@@ -13,21 +13,21 @@ const (
 	EventPaymentRefunded  = "PaymentRefunded"
 )
 
-// OrderCreatedPayload is consumed from order.events.
+// OrderCreatedPayload читается из order.events.
 type OrderCreatedPayload struct {
 	OrderID     string `json:"orderId"`
 	UserID      string `json:"userId"`
 	TotalAmount int64  `json:"totalAmount"`
 }
 
-// OrderCancelledPayload is consumed from order.events.
+// OrderCancelledPayload читается из order.events.
 type OrderCancelledPayload struct {
 	OrderID string `json:"orderId"`
 	UserID  string `json:"userId"`
 	Reason  string `json:"reason"`
 }
 
-// ResultPayload is published to payment.events for every payment outcome.
+// ResultPayload публикуется в payment.events для каждого исхода платежа.
 type ResultPayload struct {
 	OrderID       string `json:"orderId"`
 	UserID        string `json:"userId"`

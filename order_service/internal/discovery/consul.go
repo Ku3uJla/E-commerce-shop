@@ -1,5 +1,5 @@
-// Package discovery registers a service instance with Consul so that the API
-// gateway (and other consumers) can find healthy instances through Consul DNS.
+// Пакет discovery регистрирует экземпляр сервиса в Consul, чтобы API-шлюз (и
+// другие клиенты) находили работоспособные экземпляры через DNS Consul.
 package discovery
 
 import (
@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Registration describes the service instance to advertise.
+// Registration описывает публикуемый экземпляр сервиса.
 type Registration struct {
 	ID              string
 	Name            string
@@ -21,13 +21,14 @@ type Registration struct {
 	HealthCheckPath string
 }
 
-// Client is a tiny Consul HTTP API client (no external dependencies).
+// Client – минимальный клиент HTTP API Consul (без внешних зависимостей).
 type Client struct {
 	baseURL string
 	http    *http.Client
 }
 
-// NewClient builds a Consul client for the given host:port (e.g. "consul:8500").
+// NewClient создаёт клиент Consul для заданного host:port (например,
+// "consul:8500").
 func NewClient(addr string) *Client {
 	return &Client{
 		baseURL: "http://" + addr,
@@ -44,7 +45,7 @@ type consulService struct {
 	Check   map[string]any `json:"Check,omitempty"`
 }
 
-// Register advertises the instance, including an HTTP health check.
+// Register публикует экземпляр вместе с HTTP-проверкой работоспособности.
 func (c *Client) Register(reg Registration) error {
 	payload := consulService{
 		ID:      reg.ID,
@@ -83,7 +84,7 @@ func (c *Client) Register(reg Registration) error {
 	return nil
 }
 
-// Deregister removes the instance from Consul.
+// Deregister удаляет экземпляр из Consul.
 func (c *Client) Deregister(serviceID string) error {
 	req, err := http.NewRequest(http.MethodPut, c.baseURL+"/v1/agent/service/deregister/"+serviceID, nil)
 	if err != nil {
@@ -100,8 +101,8 @@ func (c *Client) Deregister(serviceID string) error {
 	return nil
 }
 
-// LocalIP returns the container's outbound IP address, which is reachable by
-// the other containers on the same Docker network.
+// LocalIP возвращает исходящий IP-адрес контейнера, доступный остальным
+// контейнерам в той же сети Docker.
 func LocalIP() string {
 	conn, err := net.Dial("udp", "8.8.8.8:80")
 	if err != nil {

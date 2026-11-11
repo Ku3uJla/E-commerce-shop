@@ -27,14 +27,14 @@ func main() {
 	instanceID := uuid.NewString()[:8]
 
 	ctx, stopWorkers := context.WithCancel(context.Background())
-	if err := messaging.EnsureTopics(ctx, cfg.KafkaBrokers, 3, notification.TopicOrderEvents, notification.TopicPaymentEvents); err != nil {
-		log.Fatalf("failed to prepare kafka topics: %v", err)
+	if err := messaging.EnsureTopics(ctx, cfg.RabbitMQURL, notification.TopicOrderEvents, notification.TopicPaymentEvents); err != nil {
+		log.Fatalf("failed to prepare rabbitmq exchanges: %v", err)
 	}
 
 	svc := notification.NewService(notification.LogSender{})
-	// One consumer group per topic; both feed the same service.
-	go messaging.Consume(ctx, cfg.KafkaBrokers, "notification-service.orders", notification.TopicOrderEvents, svc.Handle)
-	go messaging.Consume(ctx, cfg.KafkaBrokers, "notification-service.payments", notification.TopicPaymentEvents, svc.Handle)
+	// Одна очередь на топик; обе подают события в один и тот же сервис.
+	go messaging.Consume(ctx, cfg.RabbitMQURL, "notification-service.orders", notification.TopicOrderEvents, svc.Handle)
+	go messaging.Consume(ctx, cfg.RabbitMQURL, "notification-service.payments", notification.TopicPaymentEvents, svc.Handle)
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,

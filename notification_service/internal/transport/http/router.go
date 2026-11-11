@@ -8,7 +8,7 @@ import (
 	"notification_service/internal/transport/http/docs"
 )
 
-// NewRouter wires the notification service HTTP routes.
+// NewRouter подключает HTTP-маршруты сервиса уведомлений.
 func NewRouter(svc *notification.Service, instanceID string) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 

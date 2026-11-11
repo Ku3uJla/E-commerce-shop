@@ -21,7 +21,7 @@ import (
 	repository "order_service/internal/repository/postgres"
 	httptransport "order_service/internal/transport/http"
 	"order_service/internal/transport/http/handler"
-	kafkatransport "order_service/internal/transport/kafka"
+	rabbitmqtransport "order_service/internal/transport/rabbitmq"
 )
 
 func main() {
@@ -44,19 +44,20 @@ func main() {
 		log.Fatalf("failed to migrate database: %v", err)
 	}
 
-	// Background workers (outbox relay, saga consumer) stop with this context.
+	// Фоновые обработчики (outbox relay, потребитель саги) останавливаются
+	// вместе с этим контекстом.
 	ctx, stopWorkers := context.WithCancel(context.Background())
-	if err := messaging.EnsureTopics(ctx, cfg.KafkaBrokers, 3, order.TopicOrderEvents, order.TopicPaymentEvents); err != nil {
-		log.Fatalf("failed to prepare kafka topics: %v", err)
+	if err := messaging.EnsureTopics(ctx, cfg.RabbitMQURL, order.TopicOrderEvents, order.TopicPaymentEvents); err != nil {
+		log.Fatalf("failed to prepare rabbitmq exchanges: %v", err)
 	}
-	publisher := messaging.NewPublisher(cfg.KafkaBrokers)
+	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
 
 	repo := repository.NewOrderRepo(db)
 	svc := order.NewService(repo, catalog.NewClient(cfg.CatalogURL))
 
 	go repository.NewOutboxRelay(db, publisher).Run(ctx)
-	go messaging.Consume(ctx, cfg.KafkaBrokers, "order-service", order.TopicPaymentEvents, kafkatransport.PaymentEventsHandler(svc))
+	go messaging.Consume(ctx, cfg.RabbitMQURL, "order-service", order.TopicPaymentEvents, rabbitmqtransport.PaymentEventsHandler(svc))
 
 	h := handler.New(svc, instanceID)
 	router := httptransport.NewRouter(h, instanceID)

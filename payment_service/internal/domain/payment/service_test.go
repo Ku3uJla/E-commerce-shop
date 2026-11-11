@@ -47,7 +47,7 @@ type fakePublisher struct {
 
 func (f *fakePublisher) Publish(_ context.Context, eventType, _ string, payload any) error {
 	if f.fail {
-		return errors.New("kafka down")
+		return errors.New("rabbitmq down")
 	}
 	f.events = append(f.events, published{eventType, payload.(ResultPayload)})
 	return nil
@@ -72,7 +72,7 @@ func (g *countingGateway) Refund(ctx context.Context, id string, amount int64) e
 func setup() (*paymentSrv, *fakeRepo, *fakePublisher, *countingGateway) {
 	repo := &fakeRepo{byOrder: map[string]*Payment{}}
 	pub := &fakePublisher{}
-	gw := &countingGateway{SimulatedGateway: NewSimulatedGateway(10000, 0)} // limit 100.00
+	gw := &countingGateway{SimulatedGateway: NewSimulatedGateway(10000, 0)} // лимит 100.00
 	return NewService(repo, gw, pub), repo, pub, gw
 }
 
@@ -115,7 +115,8 @@ func TestRedeliveryDoesNotChargeTwice(t *testing.T) {
 	ctx := context.Background()
 	e := orderCreated(5000)
 
-	// First attempt: charged and stored, but publishing fails -> error -> retry.
+	// Первая попытка: платёж списан и сохранён, но публикация не удалась ->
+	// ошибка -> повтор.
 	pub.fail = true
 	if err := srv.HandleOrderCreated(ctx, e); err == nil {
 		t.Fatal("expected error when publishing fails")
@@ -143,7 +144,7 @@ func TestCancelPaidOrderRefunds(t *testing.T) {
 	if err := srv.HandleOrderCancelled(ctx, cancel); err != nil {
 		t.Fatalf("HandleOrderCancelled() error: %v", err)
 	}
-	_ = srv.HandleOrderCancelled(ctx, cancel) // duplicate
+	_ = srv.HandleOrderCancelled(ctx, cancel) // дубликат
 
 	if p := repo.byOrder[e.OrderID]; p.Status != StatusRefunded {
 		t.Fatalf("status = %s, want REFUNDED", p.Status)
@@ -162,7 +163,7 @@ func TestCancelAfterFailedPaymentIsNoop(t *testing.T) {
 	e := orderCreated(20000)
 	_ = srv.HandleOrderCreated(ctx, e)
 
-	// Order cancels itself in reaction to PaymentFailed; nothing to refund.
+	// Заказ отменяется сам в ответ на PaymentFailed; возвращать нечего.
 	if err := srv.HandleOrderCancelled(ctx, OrderCancelledPayload{OrderID: e.OrderID}); err != nil {
 		t.Fatalf("HandleOrderCancelled() error: %v", err)
 	}

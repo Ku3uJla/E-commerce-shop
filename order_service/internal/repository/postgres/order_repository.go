@@ -18,7 +18,7 @@ import (
 	"order_service/internal/messaging"
 )
 
-// OrderModel is the GORM persistence model for the orders table.
+// OrderModel – модель GORM для таблицы orders.
 type OrderModel struct {
 	ID           uuid.UUID        `gorm:"type:uuid;primaryKey"`
 	UserID       uuid.UUID        `gorm:"type:uuid;not null;index"`
@@ -34,7 +34,7 @@ type OrderModel struct {
 
 func (OrderModel) TableName() string { return "orders" }
 
-// OrderItemModel is the GORM persistence model for the order_items table.
+// OrderItemModel – модель GORM для таблицы order_items.
 type OrderItemModel struct {
 	ID        uint      `gorm:"primaryKey"`
 	OrderID   uuid.UUID `gorm:"type:uuid;not null;index"`
@@ -45,8 +45,8 @@ type OrderItemModel struct {
 
 func (OrderItemModel) TableName() string { return "order_items" }
 
-// OutboxModel is an event waiting to be published to Kafka. It is written in
-// the same transaction as the order change (transactional outbox pattern).
+// OutboxModel – событие, ожидающее публикации в RabbitMQ. Записывается в той же
+// транзакции, что и изменение заказа (паттерн transactional outbox).
 type OutboxModel struct {
 	Seq         int64     `gorm:"primaryKey;autoIncrement"`
 	EventID     uuid.UUID `gorm:"type:uuid;not null;uniqueIndex"`
@@ -59,13 +59,14 @@ type OutboxModel struct {
 
 func (OutboxModel) TableName() string { return "outbox" }
 
-// Connect opens a PostgreSQL connection with the given DSN.
+// Connect открывает подключение к PostgreSQL по заданному DSN.
 func Connect(dsn string) (*gorm.DB, error) {
 	return gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: quietLogger()})
 }
 
-// quietLogger keeps GORM warnings but does not log "record not found": a
-// missing row is a normal answer (e.g. the idempotency lookups of the saga).
+// quietLogger сохраняет предупреждения GORM, но не логирует «record not found»:
+// отсутствие строки – нормальный ответ (например, при проверках идемпотентности
+// в саге).
 func quietLogger() logger.Interface {
 	return logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
 		SlowThreshold:             200 * time.Millisecond,
@@ -74,8 +75,9 @@ func quietLogger() logger.Interface {
 	})
 }
 
-// EnsureDatabase creates the database if it does not exist yet. initdb scripts
-// only run on an empty data volume, so a new service cannot rely on them.
+// EnsureDatabase создаёт базу данных, если её ещё нет. Скрипты initdb
+// выполняются только на пустом томе данных, поэтому новый сервис не может на них
+// полагаться.
 func EnsureDatabase(adminDSN, name string) error {
 	db, err := Connect(adminDSN)
 	if err != nil {
@@ -97,12 +99,12 @@ func EnsureDatabase(adminDSN, name string) error {
 	return db.Exec("CREATE DATABASE " + pgx.Identifier{name}.Sanitize()).Error
 }
 
-// AutoMigrate creates or updates the orders schema.
+// AutoMigrate создаёт или обновляет схему заказов.
 func AutoMigrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(&OrderModel{}, &OrderItemModel{}, &OutboxModel{}); err != nil {
 		return err
 	}
-	// The PAID status was renamed to CONFIRMED; convert rows created earlier.
+	// Статус PAID переименован в CONFIRMED; конвертируем ранее созданные строки.
 	return db.Exec("UPDATE orders SET status = 'CONFIRMED' WHERE status = 'PAID'").Error
 }
 
@@ -110,7 +112,7 @@ type orderRepository struct {
 	db *gorm.DB
 }
 
-// NewOrderRepo builds an order repository backed by GORM.
+// NewOrderRepo создаёт репозиторий заказов на основе GORM.
 func NewOrderRepo(db *gorm.DB) *orderRepository {
 	return &orderRepository{db: db}
 }
@@ -139,7 +141,7 @@ func (r *orderRepository) Create(ctx context.Context, o *order.Order, events []o
 	})
 }
 
-// Update saves the mutable fields with optimistic locking and the events.
+// Update сохраняет изменяемые поля с оптимистичной блокировкой и события.
 func (r *orderRepository) Update(ctx context.Context, o *order.Order, events []order.Event) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&OrderModel{}).

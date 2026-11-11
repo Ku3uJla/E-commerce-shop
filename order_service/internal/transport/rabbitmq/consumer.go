@@ -1,5 +1,5 @@
-// Package kafka subscribes the order service to payment.events.
-package kafka
+// Пакет rabbitmq подписывает сервис заказов на payment.events.
+package rabbitmq
 
 import (
 	"context"
@@ -9,14 +9,14 @@ import (
 	"order_service/internal/messaging"
 )
 
-// PaymentEventsHandler routes payment results to the order saga steps.
+// PaymentEventsHandler направляет результаты оплаты в шаги саги заказа.
 func PaymentEventsHandler(svc order.Service) messaging.Handler {
 	return func(ctx context.Context, env messaging.Envelope) error {
 		var p order.PaymentResultPayload
 		switch env.Type {
 		case order.EventPaymentCompleted:
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
-				return nil // malformed payload: retrying will not help
+				return nil // некорректная нагрузка: повтор не поможет
 			}
 			return svc.HandlePaymentCompleted(ctx, p.OrderID, p.TransactionID)
 		case order.EventPaymentFailed:
@@ -25,7 +25,7 @@ func PaymentEventsHandler(svc order.Service) messaging.Handler {
 			}
 			return svc.HandlePaymentFailed(ctx, p.OrderID, p.Reason)
 		default:
-			return nil // other payment events are not relevant for orders
+			return nil // остальные события оплаты заказам не интересны
 		}
 	}
 }

@@ -1,5 +1,5 @@
-// Package kafka connects the payment domain to Kafka.
-package kafka
+// Пакет rabbitmq связывает домен платежей с RabbitMQ.
+package rabbitmq
 
 import (
 	"context"
@@ -9,14 +9,14 @@ import (
 	"payment_service/internal/messaging"
 )
 
-// OrderEventsHandler routes order.events to the payment saga steps.
+// OrderEventsHandler направляет order.events в шаги саги оплаты.
 func OrderEventsHandler(svc payment.Service) messaging.Handler {
 	return func(ctx context.Context, env messaging.Envelope) error {
 		switch env.Type {
 		case payment.EventOrderCreated:
 			var e payment.OrderCreatedPayload
 			if err := json.Unmarshal(env.Payload, &e); err != nil {
-				return nil // malformed payload: retrying will not help
+				return nil // некорректная нагрузка: повтор не поможет
 			}
 			return svc.HandleOrderCreated(ctx, e)
 		case payment.EventOrderCancelled:
@@ -31,7 +31,7 @@ func OrderEventsHandler(svc payment.Service) messaging.Handler {
 	}
 }
 
-// Publisher adapts messaging.Publisher to payment.Publisher.
+// Publisher адаптирует messaging.Publisher к payment.Publisher.
 type Publisher struct {
 	pub *messaging.Publisher
 }

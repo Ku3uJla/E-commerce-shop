@@ -32,7 +32,7 @@ func (r *memRepo) Update(ctx context.Context, o *order.Order, events []order.Eve
 	return r.Create(ctx, o, events)
 }
 
-// anyPrice prices every product at 1.00, except the "unknown" one.
+// anyPrice оценивает каждый товар в 1.00, кроме «unknown».
 type anyPrice struct{}
 
 const unknownProduct = "00000000-0000-0000-0000-000000000000"

@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >
     Payments are created asynchronously by the order saga: the service consumes
-    `OrderCreated` / `OrderCancelled` from Kafka topic `order.events` and publishes
+    `OrderCreated` / `OrderCancelled` from RabbitMQ topic `order.events` and publishes
     `PaymentCompleted` / `PaymentFailed` / `PaymentRefunded` to `payment.events`.
     The HTTP API is read-only.
 servers:

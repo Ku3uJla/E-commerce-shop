@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >
     Customer orders. A new order is PENDING and starts the payment saga
-    (choreography over Kafka): `OrderCreated` → Payment → `PaymentCompleted`
+    (choreography over RabbitMQ): `OrderCreated` → Payment → `PaymentCompleted`
     (order becomes CONFIRMED) or `PaymentFailed` (compensation: order becomes CANCELLED).
     Events are published from a transactional outbox to topic `order.events`.
 servers:

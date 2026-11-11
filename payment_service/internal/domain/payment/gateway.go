@@ -7,19 +7,19 @@ import (
 	"math/rand/v2"
 )
 
-// ErrDeclined is wrapped by every business decline of the gateway.
+// ErrDeclined оборачивает каждый бизнес-отказ шлюза.
 var ErrDeclined = errors.New("payment declined")
 
-// Gateway charges and refunds money with an external payment provider.
-// A returned error wrapping ErrDeclined is a final business decline; any
-// other error is technical and the saga step is retried.
+// Gateway списывает и возвращает деньги через внешнего платёжного провайдера.
+// Ошибка, оборачивающая ErrDeclined, – окончательный бизнес-отказ; любая другая
+// ошибка техническая, и шаг саги повторяется.
 type Gateway interface {
 	Charge(ctx context.Context, userID string, amount int64) error
 	Refund(ctx context.Context, paymentID string, amount int64) error
 }
 
-// SimulatedGateway stands in for a real provider: it declines payments above
-// maxAmount and a random share failureRate of the others.
+// SimulatedGateway заменяет настоящего провайдера: отклоняет платежи выше
+// maxAmount и случайную долю failureRate остальных.
 type SimulatedGateway struct {
 	maxAmount   int64
 	failureRate float64

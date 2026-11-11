@@ -19,7 +19,7 @@ import (
 	"payment_service/internal/messaging"
 	repository "payment_service/internal/repository/postgres"
 	httptransport "payment_service/internal/transport/http"
-	kafkatransport "payment_service/internal/transport/kafka"
+	rabbitmqtransport "payment_service/internal/transport/rabbitmq"
 )
 
 func main() {
@@ -42,18 +42,18 @@ func main() {
 	}
 
 	ctx, stopWorkers := context.WithCancel(context.Background())
-	if err := messaging.EnsureTopics(ctx, cfg.KafkaBrokers, 3, payment.TopicOrderEvents, payment.TopicPaymentEvents); err != nil {
-		log.Fatalf("failed to prepare kafka topics: %v", err)
+	if err := messaging.EnsureTopics(ctx, cfg.RabbitMQURL, payment.TopicOrderEvents, payment.TopicPaymentEvents); err != nil {
+		log.Fatalf("failed to prepare rabbitmq exchanges: %v", err)
 	}
-	publisher := messaging.NewPublisher(cfg.KafkaBrokers)
+	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
 
 	svc := payment.NewService(
 		repository.NewPaymentRepo(db),
 		payment.NewSimulatedGateway(cfg.MaxAmount, cfg.FailureRate),
-		kafkatransport.NewPublisher(publisher),
+		rabbitmqtransport.NewPublisher(publisher),
 	)
-	go messaging.Consume(ctx, cfg.KafkaBrokers, "payment-service", payment.TopicOrderEvents, kafkatransport.OrderEventsHandler(svc))
+	go messaging.Consume(ctx, cfg.RabbitMQURL, "payment-service", payment.TopicOrderEvents, rabbitmqtransport.OrderEventsHandler(svc))
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,

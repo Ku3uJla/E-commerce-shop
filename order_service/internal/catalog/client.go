@@ -1,4 +1,4 @@
-// Package catalog fetches product prices from the Catalog service.
+// Пакет catalog получает цены товаров у сервиса каталога.
 package catalog
 
 import (
@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// ErrUnavailable is returned when the Catalog service cannot be reached.
+// ErrUnavailable возвращается, когда сервис каталога недоступен.
 var ErrUnavailable = errors.New("catalog service unavailable")
 
 type Client struct {
@@ -24,8 +24,8 @@ func NewClient(baseURL string) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 5 * time.Second}}
 }
 
-// Prices returns price (cents) by product id, using one batch request.
-// Unknown products are absent from the result.
+// Prices возвращает цены (в копейках) по идентификаторам товаров одним пакетным
+// запросом. Неизвестных товаров в результате нет.
 func (c *Client) Prices(ctx context.Context, productIDs []string) (map[string]int64, error) {
 	u := c.baseURL + "/api/catalog/products?ids=" + url.QueryEscape(strings.Join(productIDs, ","))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)

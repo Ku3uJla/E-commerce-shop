@@ -2,8 +2,8 @@ package order
 
 import "time"
 
-// Kafka topics and event types of the order saga. The JSON payloads are the
-// public contract shared with the Payment and Notification services.
+// Топики RabbitMQ (exchanges) и типы событий саги заказа. JSON-нагрузки – общий
+// публичный контракт с сервисами оплаты и уведомлений.
 const (
 	TopicOrderEvents   = "order.events"
 	TopicPaymentEvents = "payment.events"
@@ -17,10 +17,10 @@ const (
 	EventPaymentFailed    = "PaymentFailed"
 )
 
-// Event is a domain event waiting to be stored in the outbox.
+// Event – доменное событие, ожидающее записи в outbox.
 type Event struct {
 	Type        string
-	AggregateID string // Kafka message key: keeps the events of one order in order
+	AggregateID string // ключ сообщения (correlation id) заказа
 	Payload     any
 }
 
@@ -33,7 +33,7 @@ type OrderItemPayload struct {
 type OrderCreatedPayload struct {
 	OrderID     string             `json:"orderId"`
 	UserID      string             `json:"userId"`
-	TotalAmount int64              `json:"totalAmount"` // cents
+	TotalAmount int64              `json:"totalAmount"` // в копейках
 	CreatedAt   time.Time          `json:"createdAt"`
 	Items       []OrderItemPayload `json:"items"`
 }
@@ -49,7 +49,7 @@ type OrderCancelledPayload struct {
 	OrderID   string `json:"orderId"`
 	UserID    string `json:"userId"`
 	Reason    string `json:"reason"`
-	PaymentID string `json:"transactionId,omitempty"` // set when a refund is required
+	PaymentID string `json:"transactionId,omitempty"` // заполняется, когда нужен возврат денег
 }
 
 type OrderStatusChangedPayload struct {
@@ -58,7 +58,7 @@ type OrderStatusChangedPayload struct {
 	Status  string `json:"status"`
 }
 
-// PaymentResultPayload is consumed from payment.events.
+// PaymentResultPayload читается из payment.events.
 type PaymentResultPayload struct {
 	OrderID       string `json:"orderId"`
 	TransactionID string `json:"transactionId"`

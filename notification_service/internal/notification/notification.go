@@ -1,4 +1,4 @@
-// Package notification turns saga events into user notifications.
+// Пакет notification превращает события саги в уведомления пользователям.
 package notification
 
 import (
@@ -20,7 +20,7 @@ const (
 	TopicPaymentEvents = "payment.events"
 )
 
-// Notification is a message delivered to a user.
+// Notification – сообщение, доставляемое пользователю.
 type Notification struct {
 	ID        string    `json:"id"`
 	UserID    string    `json:"userId"`
@@ -30,49 +30,49 @@ type Notification struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// Sender delivers a notification through a channel (email, SMS, push...).
+// Sender доставляет уведомление по каналу (email, SMS, push...).
 type Sender interface {
 	Send(ctx context.Context, n Notification) error
 }
 
-// LogSender simulates e-mail delivery by writing to the log.
+// LogSender имитирует отправку e-mail, записывая её в лог.
 type LogSender struct{}
 
 func (LogSender) Send(_ context.Context, n Notification) error {
-	log.Printf("EMAIL to user %s: %s", n.UserID, n.Message)
+	log.Printf("Отправлено уведомление клиенту %s [%s]: %s", n.UserID, n.Event, n.Message)
 	return nil
 }
 
-// eventPayload is the union of the fields used from order/payment events.
+// eventPayload – объединение полей, используемых из событий заказов и платежей.
 type eventPayload struct {
 	OrderID     string `json:"orderId"`
 	UserID      string `json:"userId"`
 	Amount      int64  `json:"amount"`
-	TotalAmount int64  `json:"totalAmount"` // OrderCreated
+	TotalAmount int64  `json:"totalAmount"` // в событии OrderCreated
 	Reason      string `json:"reason"`
 	Status      string `json:"status"`
 }
 
-// Service builds notifications from events and keeps the latest ones in
-// memory so they can be inspected over HTTP.
+// Service формирует уведомления из событий и хранит последние в памяти, чтобы их
+// можно было посмотреть по HTTP.
 type Service struct {
 	sender Sender
 	limit  int
 
 	mu    sync.RWMutex
 	items []Notification
-	seen  map[string]struct{} // event type + order id: duplicates are delivered once
+	seen  map[string]struct{} // тип события + id заказа: дубликаты доставляются один раз
 }
 
 func NewService(sender Sender) *Service {
 	return &Service{sender: sender, limit: 1000, seen: map[string]struct{}{}}
 }
 
-// Handle is the Kafka handler for both order.events and payment.events.
+// Handle – обработчик RabbitMQ для order.events и payment.events.
 func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 	var p eventPayload
 	if err := json.Unmarshal(env.Payload, &p); err != nil || p.UserID == "" {
-		return nil // nothing to notify about
+		return nil // уведомлять не о чем
 	}
 	if p.Amount == 0 {
 		p.Amount = p.TotalAmount
@@ -82,7 +82,7 @@ func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 		return nil
 	}
 
-	// OrderStatusChanged may legitimately repeat with a different status.
+	// OrderStatusChanged может законно повторяться с другим статусом.
 	dedupKey := env.Type + "/" + p.OrderID + "/" + p.Status
 	s.mu.RLock()
 	_, dup := s.seen[dedupKey]
@@ -100,7 +100,7 @@ func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 		CreatedAt: time.Now().UTC(),
 	}
 	if err := s.sender.Send(ctx, n); err != nil {
-		return err // retried by the consumer
+		return err // потребитель повторит попытку
 	}
 
 	s.mu.Lock()
@@ -113,7 +113,7 @@ func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 	return nil
 }
 
-// ListByUser returns the user's notifications, newest first.
+// ListByUser возвращает уведомления пользователя, сначала новые.
 func (s *Service) ListByUser(userID string) []Notification {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -147,7 +147,7 @@ func render(eventType string, p eventPayload) (string, bool) {
 		return fmt.Sprintf("%s for order %s has been refunded.", money, short), true
 	case "OrderStatusChanged":
 		return fmt.Sprintf("Order %s is now %s.", short, p.Status), true
-	default: // e.g. OrderConfirmed duplicates PaymentCompleted for the user
+	default: // например, OrderConfirmed дублирует для пользователя PaymentCompleted
 		return "", false
 	}
 }

@@ -17,8 +17,8 @@ import (
 	"payment_service/internal/domain/payment"
 )
 
-// PaymentModel is the GORM persistence model for the payments table.
-// The unique index on order_id guarantees one payment per order.
+// PaymentModel – модель GORM для таблицы payments. Уникальный индекс по order_id
+// гарантирует один платёж на заказ.
 type PaymentModel struct {
 	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
 	OrderID   uuid.UUID `gorm:"type:uuid;not null;uniqueIndex"`
@@ -32,13 +32,14 @@ type PaymentModel struct {
 
 func (PaymentModel) TableName() string { return "payments" }
 
-// Connect opens a PostgreSQL connection with the given DSN.
+// Connect открывает подключение к PostgreSQL по заданному DSN.
 func Connect(dsn string) (*gorm.DB, error) {
 	return gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: quietLogger()})
 }
 
-// quietLogger keeps GORM warnings but does not log "record not found": a
-// missing row is a normal answer (e.g. the idempotency lookups of the saga).
+// quietLogger сохраняет предупреждения GORM, но не логирует «record not found»:
+// отсутствие строки – нормальный ответ (например, при проверках идемпотентности
+// в саге).
 func quietLogger() logger.Interface {
 	return logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
 		SlowThreshold:             200 * time.Millisecond,
@@ -47,7 +48,7 @@ func quietLogger() logger.Interface {
 	})
 }
 
-// EnsureDatabase creates the database if it does not exist yet.
+// EnsureDatabase создаёт базу данных, если её ещё нет.
 func EnsureDatabase(adminDSN, name string) error {
 	db, err := Connect(adminDSN)
 	if err != nil {
@@ -69,7 +70,7 @@ func EnsureDatabase(adminDSN, name string) error {
 	return db.Exec("CREATE DATABASE " + pgx.Identifier{name}.Sanitize()).Error
 }
 
-// AutoMigrate creates or updates the payments schema.
+// AutoMigrate создаёт или обновляет схему платежей.
 func AutoMigrate(db *gorm.DB) error {
 	return db.AutoMigrate(&PaymentModel{})
 }
@@ -85,7 +86,7 @@ func NewPaymentRepo(db *gorm.DB) *paymentRepository {
 func (r *paymentRepository) Create(ctx context.Context, p *payment.Payment) error {
 	err := r.db.WithContext(ctx).Create(toModel(p)).Error
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // нарушение уникальности
 		return payment.ErrAlreadyExists
 	}
 	return err

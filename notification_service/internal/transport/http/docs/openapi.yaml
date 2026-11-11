@@ -3,7 +3,7 @@ info:
   title: Notification Service API
   version: 1.0.0
   description: >
-    Consumes `order.events` and `payment.events` from Kafka and notifies users
+    Consumes `order.events` and `payment.events` from RabbitMQ and notifies users
     (delivery is simulated with log output). The latest notifications are kept
     in memory and can be inspected here.
 servers:

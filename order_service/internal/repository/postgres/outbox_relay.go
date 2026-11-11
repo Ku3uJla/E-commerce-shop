@@ -12,10 +12,11 @@ import (
 	"order_service/internal/messaging"
 )
 
-// OutboxRelay publishes outbox rows to Kafka in insertion order. Rows are
-// locked with SKIP LOCKED, so several service replicas can run it safely.
-// A crash between publishing and marking a row produces a duplicate, which
-// consumers tolerate because they are idempotent.
+// OutboxRelay публикует строки outbox в RabbitMQ в порядке вставки. Строки
+// блокируются через SKIP LOCKED, поэтому несколько реплик сервиса могут работать
+// одновременно без конфликтов. Сбой между публикацией и пометкой строки
+// порождает дубликат, который потребители переносят спокойно, потому что
+// идемпотентны.
 type OutboxRelay struct {
 	db        *gorm.DB
 	publisher *messaging.Publisher
@@ -27,7 +28,7 @@ func NewOutboxRelay(db *gorm.DB, publisher *messaging.Publisher) *OutboxRelay {
 	return &OutboxRelay{db: db, publisher: publisher, interval: 300 * time.Millisecond, batchSize: 100}
 }
 
-// Run polls the outbox until ctx is done.
+// Run опрашивает outbox, пока не завершится ctx.
 func (r *OutboxRelay) Run(ctx context.Context) {
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
