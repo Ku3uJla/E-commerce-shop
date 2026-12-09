@@ -16,7 +16,9 @@ type Config struct {
 	CatalogURL string
 	// RabbitMQURL – строка подключения к брокеру по AMQP.
 	RabbitMQURL string
-	DB          DBConfig
+	// PaymentGRPCAddr – адрес gRPC-сервиса оплаты (host:port).
+	PaymentGRPCAddr string
+	DB              DBConfig
 }
 
 // DBConfig содержит параметры подключения к PostgreSQL.
@@ -41,12 +43,13 @@ func (c DBConfig) DSN() string {
 // по умолчанию.
 func Load() Config {
 	return Config{
-		HTTPAddr:    getEnv("HTTP_ADDR", ":8082"),
-		ServiceName: getEnv("SERVICE_NAME", "order-service"),
-		ServicePort: getEnvInt("SERVICE_PORT", 8082),
-		ConsulAddr:  getEnv("CONSUL_ADDR", "consul:8500"),
-		CatalogURL:  getEnv("CATALOG_SERVICE_URL", "http://localhost:8081"),
-		RabbitMQURL: getEnv("RABBITMQ_URL", "amqp://shop:shop@localhost:5672/"),
+		HTTPAddr:        getEnv("HTTP_ADDR", ":8082"),
+		ServiceName:     getEnv("SERVICE_NAME", "order-service"),
+		ServicePort:     getEnvInt("SERVICE_PORT", 8082),
+		ConsulAddr:      getEnv("CONSUL_ADDR", "consul:8500"),
+		CatalogURL:      getEnv("CATALOG_SERVICE_URL", "http://localhost:8081"),
+		RabbitMQURL:     getEnv("RABBITMQ_URL", "amqp://shop:shop@localhost:5672/"),
+		PaymentGRPCAddr: getEnv("PAYMENT_GRPC_ADDR", "localhost:9090"),
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
 			Port:     getEnv("DB_PORT", "5432"),

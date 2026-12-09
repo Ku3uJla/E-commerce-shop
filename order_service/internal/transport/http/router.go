@@ -16,6 +16,7 @@ func NewRouter(h *handler.Handler, instanceID string) nethttp.Handler {
 	mux.HandleFunc("GET /api/orders", h.List)
 	mux.HandleFunc("GET /api/orders/{id}", h.Get)
 	mux.HandleFunc("PATCH /api/orders/{id}/status", h.ChangeStatus)
+	mux.HandleFunc("GET /api/orders/check-payment/{orderId}", h.CheckPayment)
 
 	docs.Register(mux)
 

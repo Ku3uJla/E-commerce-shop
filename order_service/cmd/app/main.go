@@ -18,6 +18,7 @@ import (
 	"order_service/internal/discovery"
 	"order_service/internal/domain/order"
 	"order_service/internal/messaging"
+	"order_service/internal/paymentclient"
 	repository "order_service/internal/repository/postgres"
 	httptransport "order_service/internal/transport/http"
 	"order_service/internal/transport/http/handler"
@@ -59,7 +60,13 @@ func main() {
 	go repository.NewOutboxRelay(db, publisher).Run(ctx)
 	go messaging.Consume(ctx, cfg.RabbitMQURL, "order-service", order.TopicPaymentEvents, rabbitmqtransport.PaymentEventsHandler(svc))
 
-	h := handler.New(svc, instanceID)
+	payments, err := paymentclient.New(cfg.PaymentGRPCAddr)
+	if err != nil {
+		log.Fatalf("failed to create payment grpc client: %v", err)
+	}
+	defer payments.Close()
+
+	h := handler.New(svc, instanceID).WithPayments(payments)
 	router := httptransport.NewRouter(h, instanceID)
 
 	server := &nethttp.Server{

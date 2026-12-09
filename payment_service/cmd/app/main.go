@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	nethttp "net/http"
 	"os"
 	"os/signal"
@@ -12,12 +13,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
+	"google.golang.org/grpc"
 
 	"payment_service/internal/config"
 	"payment_service/internal/discovery"
 	"payment_service/internal/domain/payment"
 	"payment_service/internal/messaging"
+	"payment_service/internal/paymentpb"
 	repository "payment_service/internal/repository/postgres"
+	grpctransport "payment_service/internal/transport/grpc"
 	httptransport "payment_service/internal/transport/http"
 	rabbitmqtransport "payment_service/internal/transport/rabbitmq"
 )
@@ -55,6 +59,19 @@ func main() {
 	)
 	go messaging.Consume(ctx, cfg.RabbitMQURL, "payment-service", payment.TopicOrderEvents, rabbitmqtransport.OrderEventsHandler(svc))
 
+	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		log.Fatalf("failed to listen on %s: %v", cfg.GRPCAddr, err)
+	}
+	grpcServer := grpc.NewServer()
+	paymentpb.RegisterPaymentServiceServer(grpcServer, grpctransport.Server{})
+	go func() {
+		log.Printf("payment grpc server listening on %s", cfg.GRPCAddr)
+		if err := grpcServer.Serve(lis); err != nil {
+			log.Fatalf("grpc server error: %v", err)
+		}
+	}()
+
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,
 		Handler:      httptransport.NewRouter(svc, instanceID),
@@ -79,6 +96,7 @@ func main() {
 
 	<-stop
 	stopWorkers()
+	grpcServer.GracefulStop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

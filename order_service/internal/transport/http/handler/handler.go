@@ -14,6 +14,7 @@ import (
 type Handler struct {
 	svc        order.Service
 	instanceID string
+	payments   PaymentChecker
 }
 
 // New создаёт Handler поверх переданного сервиса заказов.
@@ -143,7 +144,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
 }

@@ -14,6 +14,8 @@ type Config struct {
 	ConsulAddr  string
 	// RabbitMQURL – строка подключения к брокеру по AMQP.
 	RabbitMQURL string
+	// GRPCAddr – адрес, на котором слушает gRPC-сервер.
+	GRPCAddr string
 	// MaxAmount (в копейках): имитация шлюза отклоняет платежи больше этой
 	// суммы.
 	MaxAmount int64
@@ -50,6 +52,7 @@ func Load() Config {
 		ServicePort: getEnvInt("SERVICE_PORT", 8083),
 		ConsulAddr:  getEnv("CONSUL_ADDR", "consul:8500"),
 		RabbitMQURL: getEnv("RABBITMQ_URL", "amqp://shop:shop@localhost:5672/"),
+		GRPCAddr:    getEnv("GRPC_ADDR", ":9090"),
 		MaxAmount:   int64(getEnvInt("PAYMENT_MAX_AMOUNT", 100000)),
 		FailureRate: getEnvFloat("PAYMENT_FAILURE_RATE", 0),
 		DB: DBConfig{
