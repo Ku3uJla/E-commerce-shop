@@ -21,15 +21,11 @@ type memRepo struct {
 	items map[string]*order.Order
 }
 
-func (r *memRepo) Create(_ context.Context, o *order.Order, _ []order.Event) error {
+func (r *memRepo) Save(_ context.Context, o *order.Order, _ []order.Event) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.items[o.ID()] = o
 	return nil
-}
-
-func (r *memRepo) Update(ctx context.Context, o *order.Order, events []order.Event) error {
-	return r.Create(ctx, o, events)
 }
 
 // anyPrice оценивает каждый товар в 1.00, кроме «unknown».
@@ -45,6 +41,14 @@ func (anyPrice) Prices(_ context.Context, ids []string) (map[string]int64, error
 		}
 	}
 	return out, nil
+}
+
+func (r *memRepo) Load(ctx context.Context, id string) (*order.Order, error) {
+	o, err := r.GetByID(ctx, id)
+	if err == order.ErrOrderNotFound {
+		return order.Rehydrate(id, nil)
+	}
+	return o, err
 }
 
 func (r *memRepo) GetByID(_ context.Context, id string) (*order.Order, error) {

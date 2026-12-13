@@ -9,7 +9,9 @@ const (
 	TopicPaymentEvents = "payment.events"
 
 	EventOrderCreated       = "OrderCreated"
-	EventOrderConfirmed     = "OrderConfirmed"
+	EventOrderConfirmed     = "OrderConfirmed" // RabbitMQ contract
+	EventOrderPaid          = "OrderPaid"
+	EventOrderImported      = "OrderImported"
 	EventOrderCancelled     = "OrderCancelled"
 	EventOrderStatusChanged = "OrderStatusChanged"
 
@@ -22,6 +24,7 @@ type Event struct {
 	Type        string
 	AggregateID string // ключ сообщения (correlation id) заказа
 	Payload     any
+	Timestamp   time.Time
 }
 
 type OrderItemPayload struct {
@@ -31,11 +34,12 @@ type OrderItemPayload struct {
 }
 
 type OrderCreatedPayload struct {
-	OrderID     string             `json:"orderId"`
-	UserID      string             `json:"userId"`
-	TotalAmount int64              `json:"totalAmount"` // в копейках
-	CreatedAt   time.Time          `json:"createdAt"`
-	Items       []OrderItemPayload `json:"items"`
+	OrderID       string             `json:"orderId"`
+	UserID        string             `json:"userId"`
+	TotalAmount   int64              `json:"totalAmount"` // в копейках
+	CreatedAt     time.Time          `json:"createdAt"`
+	ManualPayment bool               `json:"manualPayment,omitempty"`
+	Items         []OrderItemPayload `json:"items"`
 }
 
 type OrderConfirmedPayload struct {

@@ -6,10 +6,70 @@ info:
     Customer orders. A new order is PENDING and starts the payment saga
     (choreography over RabbitMQ): `OrderCreated` → Payment → `PaymentCompleted`
     (order becomes CONFIRMED) or `PaymentFailed` (compensation: order becomes CANCELLED).
-    Events are published from a transactional outbox to topic `order.events`.
+    Commands append events to PostgreSQL. Kafka topic `orders-events` feeds the async read model.
+    The existing payment saga uses the RabbitMQ exchange `order.events`.
 servers:
   - url: /
 paths:
+  /orders:
+    post:
+      tags: [orders]
+      summary: Place an order for manual payment confirmation
+      operationId: createManualOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderInput" }
+      responses:
+        "201":
+          description: The accepted order in PENDING status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { description: Catalog service unavailable }
+  /orders/{id}:
+    get:
+      tags: [orders]
+      summary: Get the current order projection
+      operationId: getProjectedOrder
+      parameters:
+        - &orderId
+          name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Latest projected order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { description: Order is missing or has not yet been projected }
+  /orders/{id}/pay:
+    post:
+      tags: [orders]
+      summary: Record payment for an order placed through POST /orders
+      operationId: payOrder
+      parameters: [*orderId]
+      responses: &commandResponses
+        "200":
+          description: The order after applying the command
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { description: Order not found }
+        "409": { description: Transition not allowed or concurrent modification }
+  /orders/{id}/cancel:
+    post:
+      tags: [orders]
+      summary: Cancel a pending or confirmed order
+      operationId: cancelOrder
+      parameters: [*orderId]
+      responses: *commandResponses
   /api/orders:
     get:
       tags: [orders]

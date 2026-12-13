@@ -12,6 +12,10 @@ func NewRouter(h *handler.Handler, instanceID string) nethttp.Handler {
 	mux := nethttp.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", h.Health)
+	mux.HandleFunc("POST /orders", h.CreateManual)
+	mux.HandleFunc("POST /orders/{id}/pay", h.Pay)
+	mux.HandleFunc("POST /orders/{id}/cancel", h.Cancel)
+	mux.HandleFunc("GET /orders/{id}", h.Get)
 	mux.HandleFunc("POST /api/orders", h.Create)
 	mux.HandleFunc("GET /api/orders", h.List)
 	mux.HandleFunc("GET /api/orders/{id}", h.Get)

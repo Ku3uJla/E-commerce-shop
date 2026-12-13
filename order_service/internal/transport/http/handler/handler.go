@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -31,6 +32,14 @@ func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
 // Create обрабатывает POST /api/orders. Заказ создаётся в статусе PENDING; сага
 // оплаты асинхронно переводит его в CONFIRMED или CANCELLED.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, h.svc.Place)
+}
+
+func (h *Handler) CreateManual(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, h.svc.PlaceManual)
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request, place func(context.Context, string, []order.Item) (*order.Order, error)) {
 	var req dto.CreateOrderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -47,7 +56,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item)
 	}
 
-	o, err := h.svc.Place(r.Context(), req.UserID, items)
+	o, err := place(r.Context(), req.UserID, items)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -97,6 +106,23 @@ func (h *Handler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, err := h.svc.ChangeStatus(r.Context(), r.PathValue("id"), status)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toResponse(o))
+}
+
+func (h *Handler) Pay(w http.ResponseWriter, r *http.Request) {
+	writeCommandResponse(w, h.svc.Pay, r)
+}
+
+func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
+	writeCommandResponse(w, h.svc.Cancel, r)
+}
+
+func writeCommandResponse(w http.ResponseWriter, cmd func(context.Context, string) (*order.Order, error), r *http.Request) {
+	o, err := cmd(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeServiceError(w, err)
 		return

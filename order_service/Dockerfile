@@ -11,8 +11,18 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/order-service ./cmd/app
 
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/analytics-service ./cmd/analytics
+
+FROM alpine:3.20 AS analytics
+
+RUN adduser -D -u 10001 app
+COPY --from=builder /out/analytics-service /usr/local/bin/analytics-service
+USER app
+EXPOSE 8086
+ENTRYPOINT ["analytics-service"]
+
 # --- runtime stage ---
-FROM alpine:3.20
+FROM alpine:3.20 AS orders
 
 RUN adduser -D -u 10001 app
 

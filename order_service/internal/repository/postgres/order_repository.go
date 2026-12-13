@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log"
 	"os"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
 	"order_service/internal/domain/order"
@@ -99,134 +99,116 @@ func EnsureDatabase(adminDSN, name string) error {
 	return db.Exec("CREATE DATABASE " + pgx.Identifier{name}.Sanitize()).Error
 }
 
-// AutoMigrate создаёт или обновляет схему заказов.
 func AutoMigrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(&OrderModel{}, &OrderItemModel{}, &OutboxModel{}); err != nil {
+	if err := db.AutoMigrate(&eventRow{}, &OutboxModel{}, &orderView{}); err != nil {
 		return err
 	}
-	// Статус PAID переименован в CONFIRMED; конвертируем ранее созданные строки.
-	return db.Exec("UPDATE orders SET status = 'CONFIRMED' WHERE status = 'PAID'").Error
+	if err := db.Exec("CREATE INDEX IF NOT EXISTS order_events_pending_kafka ON order_events (sequence) WHERE kafka_published_at IS NULL").Error; err != nil {
+		return err
+	}
+	return importLegacyOrders(db)
+}
+
+type eventRow struct {
+	Sequence         int64     `gorm:"primaryKey;autoIncrement"`
+	EventID          string    `gorm:"type:uuid;not null;uniqueIndex"`
+	OrderID          string    `gorm:"type:uuid;not null;uniqueIndex:order_stream_version"`
+	Version          int       `gorm:"not null;uniqueIndex:order_stream_version;check:version > 0"`
+	EventType        string    `gorm:"not null"`
+	Payload          []byte    `gorm:"type:jsonb;not null"`
+	Timestamp        time.Time `gorm:"not null"`
+	KafkaPublishedAt *time.Time
+}
+
+func (eventRow) TableName() string { return "order_events" }
+
+func (r eventRow) event() order.StoredEvent {
+	return order.StoredEvent{
+		EventID: r.EventID, OrderID: r.OrderID, Type: r.EventType,
+		Payload: r.Payload, Timestamp: r.Timestamp, Version: r.Version,
+	}
 }
 
 type orderRepository struct {
+	*Projection
 	db *gorm.DB
 }
 
-// NewOrderRepo создаёт репозиторий заказов на основе GORM.
 func NewOrderRepo(db *gorm.DB) *orderRepository {
-	return &orderRepository{db: db}
+	return &orderRepository{db: db, Projection: NewProjection(db)}
 }
 
-func (r *orderRepository) Create(ctx context.Context, o *order.Order, events []order.Event) error {
-	m := OrderModel{
-		ID:        uuid.MustParse(o.ID()),
-		UserID:    uuid.MustParse(o.UserID()),
-		Status:    string(o.Status()),
-		Total:     o.Total(),
-		CreatedAt: o.CreatedAt(),
-		UpdatedAt: o.UpdatedAt(),
+func (r *orderRepository) Load(ctx context.Context, id string) (*order.Order, error) {
+	var rows []eventRow
+	if err := r.db.WithContext(ctx).Where("order_id = ?", id).Order("version").Find(&rows).Error; err != nil {
+		return nil, err
 	}
-	for _, it := range o.Items() {
-		m.Items = append(m.Items, OrderItemModel{
-			ProductID: uuid.MustParse(it.ProductID()),
-			Quantity:  it.Quantity(),
-			UnitPrice: it.UnitPrice(),
-		})
+	history := make([]order.StoredEvent, 0, len(rows))
+	for _, row := range rows {
+		history = append(history, row.event())
+	}
+	return order.Rehydrate(id, history)
+}
+
+func (r *orderRepository) Save(ctx context.Context, o *order.Order, events []order.Event) error {
+	if len(events) == 0 {
+		return nil
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&m).Error; err != nil {
-			return err
+		version := o.Version() - len(events)
+		for _, event := range events {
+			version++
+			row, err := makeEventRow(event, version)
+			if err != nil {
+				return err
+			}
+			inserted := tx.Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "order_id"}, {Name: "version"}}, DoNothing: true,
+			}).Create(&row)
+			if inserted.Error != nil {
+				return inserted.Error
+			}
+			if inserted.RowsAffected == 0 {
+				return order.ErrConcurrentUpdate
+			}
+			if err := insertSagaEvent(tx, event, row); err != nil {
+				return err
+			}
 		}
-		return insertOutbox(tx, events)
+		return nil
 	})
 }
 
-// Update сохраняет изменяемые поля с оптимистичной блокировкой и события.
-func (r *orderRepository) Update(ctx context.Context, o *order.Order, events []order.Event) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&OrderModel{}).
-			Where("id = ? AND version = ?", o.ID(), o.Version()).
-			Updates(map[string]any{
-				"status":        string(o.Status()),
-				"cancel_reason": o.CancelReason(),
-				"payment_id":    o.PaymentID(),
-				"updated_at":    o.UpdatedAt(),
-				"version":       gorm.Expr("version + 1"),
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return order.ErrConcurrentUpdate
-		}
-		return insertOutbox(tx, events)
-	})
+func makeEventRow(e order.Event, version int) (eventRow, error) {
+	payload, err := json.Marshal(e.Payload)
+	return eventRow{
+		EventID: uuid.NewString(), OrderID: e.AggregateID, Version: version,
+		EventType: e.Type, Payload: payload, Timestamp: e.Timestamp,
+	}, err
 }
 
-func insertOutbox(tx *gorm.DB, events []order.Event) error {
-	for _, e := range events {
-		env, err := messaging.NewEnvelope("order-service", e.Type, e.Payload)
-		if err != nil {
-			return err
+func insertSagaEvent(tx *gorm.DB, event order.Event, stored eventRow) error {
+	eventType := event.Type
+	switch payload := event.Payload.(type) {
+	case order.OrderCreatedPayload:
+		if payload.ManualPayment {
+			return nil
 		}
-		raw, err := json.Marshal(env)
-		if err != nil {
-			return err
-		}
-		row := OutboxModel{
-			EventID:   uuid.MustParse(env.ID),
-			Topic:     order.TopicOrderEvents,
-			Key:       e.AggregateID,
-			Envelope:  raw,
-			CreatedAt: env.OccurredAt,
-		}
-		if err := tx.Create(&row).Error; err != nil {
-			return err
-		}
+	case order.OrderConfirmedPayload:
+		// RabbitMQ keeps the event name expected by the previous saga.
+		eventType = order.EventOrderConfirmed
 	}
-	return nil
-}
-
-func (r *orderRepository) GetByID(ctx context.Context, id string) (*order.Order, error) {
-	var m OrderModel
-	err := r.db.WithContext(ctx).Preload("Items", orderItems).First(&m, "id = ?", id).Error
+	env, err := messaging.NewEnvelope("order-service", eventType, event.Payload)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, order.ErrOrderNotFound
-		}
-		return nil, err
+		return err
 	}
-	return toDomain(&m), nil
-}
-
-func (r *orderRepository) ListByUser(ctx context.Context, userID string) ([]*order.Order, error) {
-	var models []OrderModel
-	err := r.db.WithContext(ctx).
-		Preload("Items", orderItems).
-		Where("user_id = ?", userID).
-		Order("created_at DESC").
-		Find(&models).Error
+	env.ID, env.OccurredAt = stored.EventID, stored.Timestamp
+	raw, err := json.Marshal(env)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	orders := make([]*order.Order, 0, len(models))
-	for i := range models {
-		orders = append(orders, toDomain(&models[i]))
-	}
-	return orders, nil
-}
-
-func orderItems(db *gorm.DB) *gorm.DB {
-	return db.Order("order_items.id")
-}
-
-func toDomain(m *OrderModel) *order.Order {
-	items := make([]order.Item, 0, len(m.Items))
-	for _, it := range m.Items {
-		items = append(items, order.ReconstituteItem(it.ProductID.String(), it.Quantity, it.UnitPrice))
-	}
-	return order.Reconstitute(
-		m.ID.String(), m.UserID.String(), order.Status(m.Status), m.Total,
-		m.CancelReason, m.PaymentID, m.CreatedAt, m.UpdatedAt, m.Version, items,
-	)
+	return tx.Create(&OutboxModel{
+		EventID: uuid.MustParse(env.ID), Topic: order.TopicOrderEvents,
+		Key: event.AggregateID, Envelope: raw, CreatedAt: env.OccurredAt,
+	}).Error
 }

@@ -79,19 +79,19 @@ func (i Item) ProductID() string { return i.productID }
 func (i Item) Quantity() int     { return i.quantity }
 func (i Item) UnitPrice() int64  { return i.unitPrice }
 
-// Order – корневой агрегат домена заказов. Изменения состояния записывают
-// доменные события, которые репозиторий атомарно сохраняет в outbox.
+// Order is rebuilt from its event stream for each command.
 type Order struct {
-	id           string
-	userID       string
-	status       Status
-	total        int64 // в копейках
-	cancelReason string
-	paymentID    string
-	createdAt    time.Time
-	updatedAt    time.Time
-	version      int
-	items        []Item
+	id            string
+	userID        string
+	status        Status
+	total         int64 // в копейках
+	cancelReason  string
+	paymentID     string
+	createdAt     time.Time
+	updatedAt     time.Time
+	version       int
+	items         []Item
+	manualPayment bool
 
 	events []Event
 }
@@ -99,6 +99,13 @@ type Order struct {
 // New создаёт заказ в статусе PENDING. Позиции одного товара объединяются, цены
 // берутся из переданных цен каталога (в копейках).
 func New(userID string, items []Item, prices map[string]int64) (*Order, error) {
+	return newOrder(&Order{id: uuid.NewString()}, userID, items, prices, false)
+}
+
+func newOrder(o *Order, userID string, items []Item, prices map[string]int64, manual bool) (*Order, error) {
+	if o.version != 0 {
+		return nil, ErrConcurrentUpdate
+	}
 	if _, err := uuid.Parse(userID); err != nil {
 		return nil, ErrInvalidID
 	}
@@ -121,16 +128,11 @@ func New(userID string, items []Item, prices map[string]int64) (*Order, error) {
 	}
 
 	now := time.Now().UTC()
-	o := &Order{
-		id:        uuid.NewString(),
-		userID:    userID,
-		status:    StatusPending,
-		total:     total,
-		createdAt: now,
-		updatedAt: now,
-		items:     merged,
+	payload := OrderCreatedPayload{OrderID: o.id, UserID: userID, TotalAmount: total, CreatedAt: now, ManualPayment: manual}
+	for _, item := range merged {
+		payload.Items = append(payload.Items, OrderItemPayload{ProductID: item.productID, Quantity: item.quantity, UnitPrice: item.unitPrice})
 	}
-	o.record(EventOrderCreated, o.createdPayload())
+	o.record(EventOrderCreated, payload)
 	return o, nil
 }
 
@@ -150,10 +152,7 @@ func (o *Order) Confirm(paymentID string) bool {
 	if o.status != StatusPending {
 		return false
 	}
-	o.status = StatusConfirmed
-	o.paymentID = paymentID
-	o.touch()
-	o.record(EventOrderConfirmed, OrderConfirmedPayload{
+	o.record(EventOrderPaid, OrderConfirmedPayload{
 		OrderID: o.id, UserID: o.userID, PaymentID: paymentID, Amount: o.total,
 	})
 	return true
@@ -189,8 +188,6 @@ func (o *Order) ChangeStatus(target Status) error {
 		o.cancel("cancelled by request")
 		return nil
 	}
-	o.status = target
-	o.touch()
 	o.record(EventOrderStatusChanged, OrderStatusChangedPayload{
 		OrderID: o.id, UserID: o.userID, Status: string(target),
 	})
@@ -198,9 +195,6 @@ func (o *Order) ChangeStatus(target Status) error {
 }
 
 func (o *Order) cancel(reason string) {
-	o.status = StatusCancelled
-	o.cancelReason = reason
-	o.touch()
 	// Если заказ уже был оплачен, сервис оплаты реагирует на это событие
 	// возвратом денег.
 	o.record(EventOrderCancelled, OrderCancelledPayload{
@@ -208,10 +202,10 @@ func (o *Order) cancel(reason string) {
 	})
 }
 
-func (o *Order) touch() { o.updatedAt = time.Now().UTC() }
-
 func (o *Order) record(eventType string, payload any) {
-	o.events = append(o.events, Event{Type: eventType, AggregateID: o.id, Payload: payload})
+	e := Event{Type: eventType, AggregateID: o.id, Payload: payload, Timestamp: time.Now().UTC()}
+	o.apply(e)
+	o.events = append(o.events, e)
 }
 
 // PullEvents возвращает и очищает накопленные доменные события.
@@ -219,16 +213,6 @@ func (o *Order) PullEvents() []Event {
 	events := o.events
 	o.events = nil
 	return events
-}
-
-func (o *Order) createdPayload() OrderCreatedPayload {
-	items := make([]OrderItemPayload, 0, len(o.items))
-	for _, it := range o.items {
-		items = append(items, OrderItemPayload{ProductID: it.productID, Quantity: it.quantity, UnitPrice: it.unitPrice})
-	}
-	return OrderCreatedPayload{
-		OrderID: o.id, UserID: o.userID, TotalAmount: o.total, CreatedAt: o.createdAt, Items: items,
-	}
 }
 
 func (o *Order) ID() string           { return o.id }

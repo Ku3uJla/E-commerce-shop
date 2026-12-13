@@ -19,16 +19,18 @@ func newFakeRepo() *fakeRepo {
 	return &fakeRepo{items: map[string]*Order{}}
 }
 
-func (r *fakeRepo) Create(_ context.Context, o *Order, events []Event) error {
+func (r *fakeRepo) Save(_ context.Context, o *Order, events []Event) error {
 	r.items[o.ID()] = o
 	r.outbox = append(r.outbox, events...)
 	return nil
 }
 
-func (r *fakeRepo) Update(_ context.Context, o *Order, events []Event) error {
-	r.items[o.ID()] = o
-	r.outbox = append(r.outbox, events...)
-	return nil
+func (r *fakeRepo) Load(ctx context.Context, id string) (*Order, error) {
+	o, err := r.GetByID(ctx, id)
+	if errors.Is(err, ErrOrderNotFound) {
+		return Rehydrate(id, nil)
+	}
+	return o, err
 }
 
 func (r *fakeRepo) GetByID(_ context.Context, id string) (*Order, error) {
@@ -164,7 +166,7 @@ func TestSagaPaymentCompleted(t *testing.T) {
 	if got.Status() != StatusConfirmed || got.PaymentID() != "pay-1" {
 		t.Fatalf("order = %s/%s, want CONFIRMED/pay-1", got.Status(), got.PaymentID())
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed)
+	assertEvents(t, repo, EventOrderCreated, EventOrderPaid)
 }
 
 func TestSagaPaymentFailedCompensates(t *testing.T) {
@@ -199,7 +201,7 @@ func TestSagaIsIdempotent(t *testing.T) {
 	if got.Status() != StatusConfirmed {
 		t.Fatalf("status = %s, want CONFIRMED", got.Status())
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed)
+	assertEvents(t, repo, EventOrderCreated, EventOrderPaid)
 
 	if err := srv.HandlePaymentCompleted(ctx, uuid.NewString(), "pay-x"); err != nil {
 		t.Fatalf("unknown order must be skipped, got %v", err)
@@ -224,7 +226,7 @@ func TestManualStatusChanges(t *testing.T) {
 	if _, err := srv.ChangeStatus(ctx, o.ID(), StatusCancelled); !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("DELIVERED -> CANCELLED error = %v, want %v", err, ErrInvalidTransition)
 	}
-	assertEvents(t, repo, EventOrderCreated, EventOrderConfirmed, EventOrderStatusChanged, EventOrderStatusChanged)
+	assertEvents(t, repo, EventOrderCreated, EventOrderPaid, EventOrderStatusChanged, EventOrderStatusChanged)
 }
 
 func TestCancelPaidOrderRequestsRefund(t *testing.T) {

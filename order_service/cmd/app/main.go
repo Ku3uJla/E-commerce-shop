@@ -17,6 +17,7 @@ import (
 	"order_service/internal/config"
 	"order_service/internal/discovery"
 	"order_service/internal/domain/order"
+	"order_service/internal/eventstream"
 	"order_service/internal/messaging"
 	"order_service/internal/paymentclient"
 	repository "order_service/internal/repository/postgres"
@@ -56,6 +57,12 @@ func main() {
 
 	repo := repository.NewOrderRepo(db)
 	svc := order.NewService(repo, catalog.NewClient(cfg.CatalogURL))
+
+	brokers := eventstream.Brokers(os.Getenv("KAFKA_BROKERS"))
+	writer := eventstream.NewWriter(brokers)
+	defer writer.Close()
+	go repository.RelayKafka(ctx, db, writer)
+	go eventstream.Consume(ctx, brokers, "orders-read-model", repo.Projection.Apply)
 
 	go repository.NewOutboxRelay(db, publisher).Run(ctx)
 	go messaging.Consume(ctx, cfg.RabbitMQURL, "order-service", order.TopicPaymentEvents, rabbitmqtransport.PaymentEventsHandler(svc))

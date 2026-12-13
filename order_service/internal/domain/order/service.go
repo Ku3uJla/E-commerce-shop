@@ -8,11 +8,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// Repository сохраняет заказы. Create и Update обязаны записывать заказ и
-// переданные события (transactional outbox) в одной транзакции.
+// Repository keeps the event stream and the query projection separate.
 type Repository interface {
-	Create(ctx context.Context, order *Order, events []Event) error
-	Update(ctx context.Context, order *Order, events []Event) error
+	Load(ctx context.Context, id string) (*Order, error)
+	Save(ctx context.Context, order *Order, events []Event) error
 	GetByID(ctx context.Context, id string) (*Order, error)
 	ListByUser(ctx context.Context, userID string) ([]*Order, error)
 }
@@ -26,6 +25,9 @@ type PriceProvider interface {
 // Service предоставляет транспортному слою сценарии работы с заказами.
 type Service interface {
 	Place(ctx context.Context, userID string, items []Item) (*Order, error)
+	PlaceManual(ctx context.Context, userID string, items []Item) (*Order, error)
+	Pay(ctx context.Context, id string) (*Order, error)
+	Cancel(ctx context.Context, id string) (*Order, error)
 	Get(ctx context.Context, id string) (*Order, error)
 	ListByUser(ctx context.Context, userID string) ([]*Order, error)
 	ChangeStatus(ctx context.Context, id string, status Status) (*Order, error)
@@ -47,6 +49,14 @@ func NewService(repo Repository, catalog PriceProvider) *orderSrv {
 // Place оценивает позиции по каталогу, сохраняет заказ PENDING и событие
 // OrderCreated, с которого начинается сага.
 func (srv *orderSrv) Place(ctx context.Context, userID string, items []Item) (*Order, error) {
+	return srv.place(ctx, userID, items, false)
+}
+
+func (srv *orderSrv) PlaceManual(ctx context.Context, userID string, items []Item) (*Order, error) {
+	return srv.place(ctx, userID, items, true)
+}
+
+func (srv *orderSrv) place(ctx context.Context, userID string, items []Item, manual bool) (*Order, error) {
 	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.ProductID())
@@ -56,14 +66,18 @@ func (srv *orderSrv) Place(ctx context.Context, userID string, items []Item) (*O
 		return nil, err
 	}
 
-	o, err := New(userID, items, prices)
+	o, err := srv.repo.Load(ctx, uuid.NewString())
 	if err != nil {
 		return nil, err
 	}
-	if err := srv.repo.Create(ctx, o, o.PullEvents()); err != nil {
+	o, err = newOrder(o, userID, items, prices, manual)
+	if err != nil {
 		return nil, err
 	}
-	log.Printf("saga: order %s created (%s, total %d), event OrderCreated queued", o.ID(), o.Status(), o.Total())
+	if err := srv.repo.Save(ctx, o, o.PullEvents()); err != nil {
+		return nil, err
+	}
+	log.Printf("order %s: OrderCreated saved (total %d)", o.ID(), o.Total())
 	return o, nil
 }
 
@@ -82,14 +96,48 @@ func (srv *orderSrv) ListByUser(ctx context.Context, userID string) ([]*Order, e
 }
 
 func (srv *orderSrv) ChangeStatus(ctx context.Context, id string, status Status) (*Order, error) {
-	o, err := srv.Get(ctx, id)
+	return srv.command(ctx, id, func(o *Order) error { return o.ChangeStatus(status) })
+}
+
+func (srv *orderSrv) Pay(ctx context.Context, id string) (*Order, error) {
+	return srv.command(ctx, id, func(o *Order) error {
+		if !o.manualPayment || !o.Confirm("") {
+			return ErrInvalidTransition
+		}
+		return nil
+	})
+}
+
+func (srv *orderSrv) Cancel(ctx context.Context, id string) (*Order, error) {
+	return srv.command(ctx, id, func(o *Order) error {
+		if o.Status() == StatusCancelled {
+			return ErrInvalidTransition
+		}
+		return o.ChangeStatus(StatusCancelled)
+	})
+}
+
+func (srv *orderSrv) loadOrder(ctx context.Context, id string) (*Order, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil, ErrInvalidID
+	}
+	o, err := srv.repo.Load(ctx, parsed.String())
+	if err == nil && o.Version() == 0 {
+		return nil, ErrOrderNotFound
+	}
+	return o, err
+}
+
+func (srv *orderSrv) command(ctx context.Context, id string, apply func(*Order) error) (*Order, error) {
+	o, err := srv.loadOrder(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := o.ChangeStatus(status); err != nil {
+	if err := apply(o); err != nil {
 		return nil, err
 	}
-	if err := srv.repo.Update(ctx, o, o.PullEvents()); err != nil {
+	if err := srv.repo.Save(ctx, o, o.PullEvents()); err != nil {
 		return nil, err
 	}
 	return o, nil
@@ -110,7 +158,7 @@ func (srv *orderSrv) HandlePaymentFailed(ctx context.Context, orderID, reason st
 // состоянием.
 func (srv *orderSrv) react(ctx context.Context, orderID string, apply func(*Order) bool) error {
 	for attempt := 0; attempt < 3; attempt++ {
-		o, err := srv.repo.GetByID(ctx, orderID)
+		o, err := srv.loadOrder(ctx, orderID)
 		if errors.Is(err, ErrOrderNotFound) {
 			log.Printf("saga: order %s not found, event skipped", orderID)
 			return nil
@@ -124,7 +172,7 @@ func (srv *orderSrv) react(ctx context.Context, orderID string, apply func(*Orde
 			return nil
 		}
 		events := o.PullEvents()
-		err = srv.repo.Update(ctx, o, events)
+		err = srv.repo.Save(ctx, o, events)
 		if err == nil {
 			log.Printf("saga: order %s %s -> %s, event %s queued", orderID, before, o.Status(), events[len(events)-1].Type)
 		}
