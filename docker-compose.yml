@@ -6,9 +6,9 @@ services:
     container_name: consul
     command: ["agent", "-dev", "-client=0.0.0.0", "-ui"]
     ports:
-      - "8500:8500" # HTTP API + Web UI
-      - "8600:8600/tcp" # DNS
-      - "8600:8600/udp"
+      - "127.0.0.1:8500:8500" # HTTP API + Web UI
+      - "127.0.0.1:8600:8600/tcp" # DNS
+      - "127.0.0.1:8600:8600/udp"
     networks:
       - shop
 
@@ -40,8 +40,8 @@ services:
       RABBITMQ_DEFAULT_USER: shop
       RABBITMQ_DEFAULT_PASS: shop
     ports:
-      - "5672:5672" # AMQP, for clients on the host (e.g. services started from the IDE)
-      - "15672:15672" # Management UI (shop / shop)
+      - "127.0.0.1:5672:5672" # AMQP, for clients on the host (e.g. services started from the IDE)
+      - "127.0.0.1:15672:15672" # Management UI (shop / shop)
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -122,6 +122,9 @@ services:
   auth-service:
     build:
       context: ./auth_service
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Run go run ./scripts/init-auth.go or set JWT_SECRET}
+      ADMIN_REGISTRATION_KEY: ${ADMIN_REGISTRATION_KEY:-}
     env_file:
       - ./auth_service/.env
     depends_on:
@@ -201,20 +204,16 @@ services:
       HTTP_ADDR: ":4000"
       ORDER_SERVICE_URL: http://order-service:8082
       CATALOG_SERVICE_URL: http://catalog-service:8081
-    ports:
-      - "4000:4000"
     depends_on:
       - order-service
       - catalog-service
     networks:
       - shop
 
-  gateway:
+  upstream-router:
     image: nginx:1.27-alpine
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
-    ports:
-      - "8080:80"
     depends_on:
       - consul
       - auth-service
@@ -224,6 +223,18 @@ services:
       - notification-service
       - graphql-gateway
       - analytics-service
+    networks:
+      - shop
+
+  gateway:
+    build: ./gateway
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Run go run ./scripts/init-auth.go or set JWT_SECRET}
+      UPSTREAM_URL: http://upstream-router
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - upstream-router
     networks:
       - shop
 

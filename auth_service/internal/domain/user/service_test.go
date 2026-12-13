@@ -45,7 +45,7 @@ func (fakeHasher) ComparePassword(password, hashed string) bool {
 
 type fakeJWT struct{}
 
-func (fakeJWT) CreateToken(id string) (string, error) { return "token:" + id, nil }
+func (fakeJWT) CreateToken(id string, _ Role) (string, error) { return "token:" + id, nil }
 
 func newTestService() (*userSrv, *fakeRepo) {
 	repo := newFakeRepo()
@@ -75,7 +75,7 @@ func TestRegisterAndLogin(t *testing.T) {
 	srv, _ := newTestService()
 	email := mustEmail(t, "John@Example.Com")
 
-	if err := srv.Register(ctx, mustName(t, "John"), email, "password123"); err != nil {
+	if err := srv.Register(ctx, mustName(t, "John"), email, "password123", RoleUser); err != nil {
 		t.Fatalf("Register() error: %v", err)
 	}
 
@@ -96,10 +96,10 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 	srv, _ := newTestService()
 	email := mustEmail(t, "dup@example.com")
 
-	if err := srv.Register(ctx, mustName(t, "First"), email, "password123"); err != nil {
+	if err := srv.Register(ctx, mustName(t, "First"), email, "password123", RoleUser); err != nil {
 		t.Fatalf("first Register() error: %v", err)
 	}
-	err := srv.Register(ctx, mustName(t, "Second"), email, "password123")
+	err := srv.Register(ctx, mustName(t, "Second"), email, "password123", RoleUser)
 	if !errors.Is(err, ErrEmailAlreadyExists) {
 		t.Fatalf("second Register() error = %v, want %v", err, ErrEmailAlreadyExists)
 	}
@@ -109,7 +109,7 @@ func TestRegisterWeakPassword(t *testing.T) {
 	ctx := context.Background()
 	srv, _ := newTestService()
 
-	err := srv.Register(ctx, mustName(t, "John"), mustEmail(t, "john@example.com"), "short")
+	err := srv.Register(ctx, mustName(t, "John"), mustEmail(t, "john@example.com"), "short", RoleUser)
 	if !errors.Is(err, ErrWeakPassword) {
 		t.Fatalf("Register() error = %v, want %v", err, ErrWeakPassword)
 	}
@@ -120,7 +120,7 @@ func TestLoginWrongPassword(t *testing.T) {
 	srv, _ := newTestService()
 	email := mustEmail(t, "jane@example.com")
 
-	if err := srv.Register(ctx, mustName(t, "Jane"), email, "password123"); err != nil {
+	if err := srv.Register(ctx, mustName(t, "Jane"), email, "password123", RoleUser); err != nil {
 		t.Fatalf("Register() error: %v", err)
 	}
 	_, _, err := srv.Login(ctx, email, "wrong-password")
@@ -144,7 +144,7 @@ func TestRegistrationStoresHashedPassword(t *testing.T) {
 	srv, repo := newTestService()
 	email := mustEmail(t, "hash@example.com")
 
-	if err := srv.Register(ctx, mustName(t, "Hash"), email, "password123"); err != nil {
+	if err := srv.Register(ctx, mustName(t, "Hash"), email, "password123", RoleUser); err != nil {
 		t.Fatalf("Register() error: %v", err)
 	}
 	stored := repo.byEmail[email.String()]

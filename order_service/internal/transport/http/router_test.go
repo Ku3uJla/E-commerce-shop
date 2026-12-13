@@ -83,7 +83,7 @@ func TestCreateGetAndList(t *testing.T) {
 
 	userID, productID := uuid.NewString(), uuid.NewString()
 	body := `{"userId":"` + userID + `","items":[{"productId":"` + productID + `","quantity":2}]}`
-	resp, err := nethttp.Post(srv.URL+"/api/orders", "application/json", strings.NewReader(body))
+	resp, err := postOrder(srv.URL+"/api/orders", body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +132,7 @@ func TestBadRequests(t *testing.T) {
 	}
 	for _, tc := range cases {
 		req, _ := nethttp.NewRequest(tc.method, srv.URL+tc.path, strings.NewReader(tc.body))
+		req.Header.Set("X-User-Role", "admin")
 		resp, err := nethttp.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -148,7 +149,7 @@ func TestChangeStatus(t *testing.T) {
 	defer srv.Close()
 
 	body := `{"userId":"` + uuid.NewString() + `","items":[{"productId":"` + uuid.NewString() + `","quantity":1}]}`
-	resp, err := nethttp.Post(srv.URL+"/api/orders", "application/json", strings.NewReader(body))
+	resp, err := postOrder(srv.URL+"/api/orders", body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,4 +180,14 @@ func TestChangeStatus(t *testing.T) {
 	if got := patch("SHIPPED"); got != 409 {
 		t.Errorf("CANCELLED -> SHIPPED: %d, want 409", got)
 	}
+}
+
+func postOrder(url, body string) (*nethttp.Response, error) {
+	req, err := nethttp.NewRequest(nethttp.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Role", "admin")
+	return nethttp.DefaultClient.Do(req)
 }

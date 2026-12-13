@@ -40,10 +40,20 @@ func (h *Handler) CreateManual(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request, place func(context.Context, string, []order.Item) (*order.Order, error)) {
+	role := r.Header.Get("X-User-Role")
+	if role != "user" && role != "admin" {
+		writeError(w, http.StatusForbidden, "order creation requires user or admin role")
+		return
+	}
+
 	var req dto.CreateOrderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
+	}
+
+	if role == "user" || req.UserID == "" {
+		req.UserID = r.Header.Get("X-User-Id")
 	}
 
 	items := make([]order.Item, 0, len(req.Items))

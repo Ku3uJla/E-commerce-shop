@@ -6,16 +6,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"auth_service/internal/domain/user"
-	"auth_service/internal/features"
 	"auth_service/internal/transport/http/handler"
 )
 
 type routerFakeService struct{}
 
-func (routerFakeService) Register(context.Context, user.Name, user.Email, string) error {
+func (routerFakeService) Register(context.Context, user.Name, user.Email, string, user.Role) error {
 	return nil
 }
 
@@ -28,8 +26,7 @@ func (routerFakeService) Profile(context.Context, user.UserID) (*user.User, erro
 }
 
 func TestRouterRoutes(t *testing.T) {
-	tokens := features.NewJWTService("test-secret", time.Hour)
-	router := NewRouter(handler.New(routerFakeService{}), tokens)
+	router := NewRouter(handler.New(routerFakeService{}, ""))
 
 	tests := []struct {
 		name   string

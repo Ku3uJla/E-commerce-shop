@@ -5,12 +5,18 @@
 #
 # CLOSED -> (series of errors) -> OPEN -> (reset timeout 10 s) -> HALF-OPEN -> (successful call) -> CLOSED
 
-param([string]$BaseUrl = "http://localhost:8080")
+param(
+    [string]$BaseUrl = "http://localhost:8080",
+    [string]$Token = $env:SHOP_ACCESS_TOKEN
+)
+
+if (-not $Token) { throw "Set SHOP_ACCESS_TOKEN to a user or admin JWT before running the circuit breaker demo." }
+$headers = @{ Authorization = "Bearer $Token" }
 
 function Check($n, $fail) {
     $url = "$BaseUrl/api/orders/check-payment/order-$n"
     if ($fail) { $url += "?simulateFailure=true" }
-    $r = Invoke-RestMethod $url
+    $r = Invoke-RestMethod -Headers $headers $url
     Write-Host ("#{0,2} simulateFailure={1,-5} -> {2,-10} {3}" -f $n, $fail, $r.status, $r.message)
 }
 

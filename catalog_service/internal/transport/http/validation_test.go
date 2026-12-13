@@ -11,7 +11,7 @@ func TestCreateValidationError(t *testing.T) {
 	server, _ := newTestServer()
 	defer server.Close()
 
-	resp, err := http.Post(server.URL+"/api/v1/products", "application/json",
+	resp, err := postAsAdmin(server.URL+"/api/v1/products", "application/json",
 		strings.NewReader(`{"name":"","price":-1,"stock":0}`))
 	if err != nil {
 		t.Fatalf("create request error: %v", err)
@@ -26,7 +26,7 @@ func TestCreateInvalidBody(t *testing.T) {
 	server, _ := newTestServer()
 	defer server.Close()
 
-	resp, err := http.Post(server.URL+"/api/v1/products", "application/json", strings.NewReader("{"))
+	resp, err := postAsAdmin(server.URL+"/api/v1/products", "application/json", strings.NewReader("{"))
 	if err != nil {
 		t.Fatalf("create request error: %v", err)
 	}

@@ -1,71 +1,38 @@
 package features
 
 import (
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
+
+	"auth_service/internal/domain/user"
 )
 
-func TestJWTServiceRoundTrip(t *testing.T) {
-	svc := NewJWTService("test-secret", time.Hour)
-
-	token, err := svc.CreateToken("user-123")
+func TestJWTIncludesAccessClaims(t *testing.T) {
+	key := strings.Repeat("a", 32)
+	svc := NewJWTService(key, time.Hour)
+	signed, err := svc.CreateToken("user-123", user.RoleAdmin)
 	if err != nil {
-		t.Fatalf("CreateToken() error: %v", err)
+		t.Fatal(err)
 	}
-
-	id, err := svc.ParseToken(token)
+	var claims accessClaims
+	_, err = jwt.ParseWithClaims(signed, &claims, func(_ *jwt.Token) (any, error) {
+		return []byte(key), nil
+	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(),
+		jwt.WithIssuer("shop-auth"), jwt.WithAudience("shop-api"))
 	if err != nil {
-		t.Fatalf("ParseToken() error: %v", err)
+		t.Fatal(err)
 	}
-	if id != "user-123" {
-		t.Fatalf("ParseToken() id = %q, want %q", id, "user-123")
-	}
-}
-
-func TestJWTServiceRejectsWrongSecret(t *testing.T) {
-	issuer := NewJWTService("secret-a", time.Hour)
-	verifier := NewJWTService("secret-b", time.Hour)
-
-	token, err := issuer.CreateToken("user-123")
-	if err != nil {
-		t.Fatalf("CreateToken() error: %v", err)
-	}
-	if _, err := verifier.ParseToken(token); err == nil {
-		t.Fatal("ParseToken() expected error for a token signed with another secret")
-	}
-}
-
-func TestJWTServiceRejectsGarbageToken(t *testing.T) {
-	svc := NewJWTService("test-secret", time.Hour)
-
-	if _, err := svc.ParseToken("not-a-jwt"); err == nil {
-		t.Fatal("ParseToken() expected error for a malformed token")
+	if claims.Subject != "user-123" || claims.Role != user.RoleAdmin ||
+		claims.ExpiresAt.Sub(claims.IssuedAt.Time) != time.Hour {
+		t.Fatalf("unexpected claims: %+v", claims)
 	}
 }
 
 func TestJWTServiceRequiresSecret(t *testing.T) {
-	svc := NewJWTService("", time.Hour)
-
-	if _, err := svc.CreateToken("user-123"); err == nil {
-		t.Fatal("CreateToken() expected error when secret is empty")
-	}
-}
-
-func TestJWTServiceExpires(t *testing.T) {
-	svc := NewJWTService("test-secret", time.Hour)
-
-	claims := jwt.MapClaims{
-		"ID":  "user-123",
-		"exp": time.Now().Add(-time.Hour).Unix(),
-	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("test-secret"))
-	if err != nil {
-		t.Fatalf("SignedString() error: %v", err)
-	}
-
-	if _, err := svc.ParseToken(token); err == nil {
-		t.Fatal("ParseToken() expected error for an expired token")
+	if _, err := NewJWTService("", time.Hour).CreateToken("user-123", user.RoleUser); err == nil {
+		t.Fatal("expected an error for an empty signing key")
 	}
 }

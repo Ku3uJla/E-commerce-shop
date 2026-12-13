@@ -26,6 +26,9 @@ func main() {
 	_ = godotenv.Load()
 
 	cfg := config.Load()
+	if len(cfg.JWTSecret) < 32 {
+		log.Fatal("JWT_SECRET must be at least 32 bytes")
+	}
 	instanceID := uuid.NewString()[:8]
 
 	db, err := repository.Connect(cfg.DB.DSN())
@@ -38,11 +41,11 @@ func main() {
 
 	repo := repository.NewUserRepo(db)
 	hasher := features.NewBcryptHasher()
-	tokens := features.NewJWTService(cfg.JWTKey, cfg.JWTExpiry)
+	tokens := features.NewJWTService(cfg.JWTSecret, cfg.JWTExpiry)
 
 	userService := user.NewUserSrv(repo, hasher, tokens)
-	h := handler.New(userService)
-	router := httptransport.NewRouter(h, tokens)
+	h := handler.New(userService, os.Getenv("ADMIN_REGISTRATION_KEY"))
+	router := httptransport.NewRouter(h)
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,

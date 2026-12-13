@@ -9,14 +9,13 @@ import (
 	"testing"
 
 	"auth_service/internal/domain/user"
-	"auth_service/internal/transport/http/middleware"
 )
 
 type fakeService struct {
 	user *user.User
 }
 
-func (s *fakeService) Register(_ context.Context, name user.Name, email user.Email, password string) error {
+func (s *fakeService) Register(_ context.Context, name user.Name, email user.Email, password string, role user.Role) error {
 	if email.String() == "taken@example.com" {
 		return user.ErrEmailAlreadyExists
 	}
@@ -24,7 +23,7 @@ func (s *fakeService) Register(_ context.Context, name user.Name, email user.Ema
 		return user.ErrWeakPassword
 	}
 	hashed, _ := user.NewHashedPassword("hashed:" + password)
-	s.user = user.Register(name, email, hashed)
+	s.user = user.Register(name, email, hashed, role)
 	return nil
 }
 
@@ -42,12 +41,8 @@ func (s *fakeService) Profile(_ context.Context, uid user.UserID) (*user.User, e
 	return s.user, nil
 }
 
-type fakeParser struct{ id string }
-
-func (p fakeParser) ParseToken(string) (string, error) { return p.id, nil }
-
 func TestRegisterHandlerCreated(t *testing.T) {
-	h := New(&fakeService{})
+	h := New(&fakeService{}, "")
 	body := `{"name":"John","email":"john@example.com","password":"password123"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -60,7 +55,7 @@ func TestRegisterHandlerCreated(t *testing.T) {
 }
 
 func TestRegisterHandlerConflict(t *testing.T) {
-	h := New(&fakeService{})
+	h := New(&fakeService{}, "")
 	body := `{"name":"John","email":"taken@example.com","password":"password123"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -73,7 +68,7 @@ func TestRegisterHandlerConflict(t *testing.T) {
 }
 
 func TestLoginHandlerOK(t *testing.T) {
-	h := New(&fakeService{})
+	h := New(&fakeService{}, "")
 	body := `{"email":"john@example.com","password":"password123"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -96,7 +91,7 @@ func TestLoginHandlerOK(t *testing.T) {
 }
 
 func TestLoginHandlerUnauthorized(t *testing.T) {
-	h := New(&fakeService{})
+	h := New(&fakeService{}, "")
 	body := `{"email":"john@example.com","password":"nope"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -109,7 +104,7 @@ func TestLoginHandlerUnauthorized(t *testing.T) {
 }
 
 func TestLoginHandlerBadBody(t *testing.T) {
-	h := New(&fakeService{})
+	h := New(&fakeService{}, "")
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader("{"))
 	rec := httptest.NewRecorder()
 
@@ -121,12 +116,11 @@ func TestLoginHandlerBadBody(t *testing.T) {
 }
 
 func TestMeHandlerRequiresToken(t *testing.T) {
-	h := New(&fakeService{})
-	protected := middleware.Auth(fakeParser{id: "user-id"})(http.HandlerFunc(h.Me))
+	h := New(&fakeService{}, "")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
 	rec := httptest.NewRecorder()
-	protected.ServeHTTP(rec, req)
+	h.Me(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status without token = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -135,14 +129,13 @@ func TestMeHandlerRequiresToken(t *testing.T) {
 
 func TestMeHandlerWithToken(t *testing.T) {
 	email, _ := user.NewEmail("john@example.com")
-	profile := user.Register(mustName(t), email, mustHashed(t))
-	h := New(&fakeService{user: profile})
-	protected := middleware.Auth(fakeParser{id: profile.ID().String()})(http.HandlerFunc(h.Me))
+	profile := user.Register(mustName(t), email, mustHashed(t), user.RoleUser)
+	h := New(&fakeService{user: profile}, "")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
-	req.Header.Set("Authorization", "Bearer sometoken")
+	req.Header.Set("X-User-Id", profile.ID().String())
 	rec := httptest.NewRecorder()
-	protected.ServeHTTP(rec, req)
+	h.Me(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status with token = %d, want %d", rec.Code, http.StatusOK)

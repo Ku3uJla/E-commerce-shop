@@ -10,7 +10,7 @@ import (
 
 type Config struct {
 	HTTPAddr    string
-	JWTKey      string
+	JWTSecret   string
 	JWTExpiry   time.Duration
 	ServiceName string
 	ServicePort int
@@ -37,8 +37,8 @@ func (c DBConfig) DSN() string {
 func Load() Config {
 	return Config{
 		HTTPAddr:    getEnv("HTTP_ADDR"),
-		JWTKey:      getEnv("JWT_KEY"),
-		JWTExpiry:   getDuration("JWT_EXPIRY", 24*time.Hour),
+		JWTSecret:   getEnv("JWT_SECRET"),
+		JWTExpiry:   getDuration("JWT_EXPIRY", time.Hour),
 		ServiceName: getEnv("SERVICE_NAME"),
 		ServicePort: getEnvInt("SERVICE_PORT", 8080),
 		ConsulAddr:  getEnv("CONSUL_ADDR"),

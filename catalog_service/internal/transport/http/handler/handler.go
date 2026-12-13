@@ -30,6 +30,14 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, http.StatusCreated)
+}
+
+func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, http.StatusOK)
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request, status int) {
 	var req dto.CreateProductRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -47,7 +55,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create product")
 		return
 	}
-	writeJSON(w, http.StatusCreated, toResponse(p))
+	writeJSON(w, status, toResponse(p))
 }
 
 // ?ids=a,b,c returns just those products in one go (the gateway uses it to dodge N+1)

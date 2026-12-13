@@ -49,9 +49,9 @@ func (r *memRepo) GetByUID(_ context.Context, uid user.UserID) (*user.User, erro
 }
 
 func TestAuthFlowEndToEnd(t *testing.T) {
-	tokens := features.NewJWTService("test-secret", time.Hour)
+	tokens := features.NewJWTService(strings.Repeat("k", 32), time.Hour)
 	userService := user.NewUserSrv(newMemRepo(), features.NewBcryptHasher(), tokens)
-	server := httptest.NewServer(NewRouter(handler.New(userService), tokens))
+	server := httptest.NewServer(NewRouter(handler.New(userService, "")))
 	defer server.Close()
 
 	// 1. Register.
@@ -86,12 +86,12 @@ func TestAuthFlowEndToEnd(t *testing.T) {
 		t.Fatal("login response did not include a token")
 	}
 
-	// 3. Call the protected endpoint with the token.
+	// 3. Call the internal profile endpoint with the authenticated identity.
 	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/auth/me", nil)
 	if err != nil {
 		t.Fatalf("build me request: %v", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+auth.Token)
+	req.Header.Set("X-User-Id", auth.ID)
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("me request error: %v", err)

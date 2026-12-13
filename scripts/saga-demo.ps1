@@ -1,4 +1,4 @@
-# Demonstrates the order saga end-to-end through the nginx gateway.
+# Demonstrates the order saga end-to-end through the API Gateway.
 # Prerequisite: docker compose up --build
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\saga-demo.ps1
@@ -7,17 +7,29 @@
 # Scenario 2: costly order  -> PaymentFailed    -> compensation: order CANCELLED
 # Scenario 3: cancel a CONFIRMED order               -> PaymentRefunded
 
-param([string]$BaseUrl = "http://localhost:8080")
+param(
+    [string]$BaseUrl = "http://localhost:8080",
+    [string]$Token = $env:SHOP_ACCESS_TOKEN
+)
+
+if (-not $Token) { throw "Set SHOP_ACCESS_TOKEN to an admin JWT before running the saga demo." }
+$headers = @{ Authorization = "Bearer $Token" }
 
 $ErrorActionPreference = "Stop"
 
 function Post($path, $body) {
-    Invoke-RestMethod -Method Post -Uri "$BaseUrl$path" -ContentType "application/json" -Body ($body | ConvertTo-Json -Depth 5)
+    Invoke-RestMethod -Headers $headers -Method Post -Uri "$BaseUrl$path" -ContentType "application/json" -Body ($body | ConvertTo-Json -Depth 5)
 }
 
 function Wait-OrderStatus($orderId, [string[]]$expected) {
     for ($i = 0; $i -lt 30; $i++) {
-        $o = Invoke-RestMethod "$BaseUrl/api/orders/$orderId"
+        try {
+            $o = Invoke-RestMethod -Headers $headers "$BaseUrl/api/orders/$orderId"
+        } catch {
+            if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+            Start-Sleep -Milliseconds 500
+            continue
+        }
         if ($expected -contains $o.status) { return $o }
         Start-Sleep -Milliseconds 500
     }
@@ -44,13 +56,13 @@ $o2 = Wait-OrderStatus $o2.id @("CONFIRMED", "CANCELLED")
 Write-Host "saga result: $($o2.status) - $($o2.cancelReason)`n"
 
 Write-Host "== Scenario 3: cancel a paid order -> refund"
-Invoke-RestMethod -Method Patch -Uri "$BaseUrl/api/orders/$($o1.id)/status" -ContentType "application/json" -Body '{"status":"CANCELLED"}' | Out-Null
+Invoke-RestMethod -Headers $headers -Method Patch -Uri "$BaseUrl/api/orders/$($o1.id)/status" -ContentType "application/json" -Body '{"status":"CANCELLED"}' | Out-Null
 Start-Sleep -Seconds 2
-$p = Invoke-RestMethod "$BaseUrl/api/payments?orderId=$($o1.id)"
+$p = Invoke-RestMethod -Headers $headers "$BaseUrl/api/payments?orderId=$($o1.id)"
 Write-Host "payment of $($o1.id): $($p.status)`n"
 
 Write-Host "== Notifications sent to the user"
 Start-Sleep -Seconds 1
-(Invoke-RestMethod "$BaseUrl/api/notifications?userId=$userId").items |
+(Invoke-RestMethod -Headers $headers "$BaseUrl/api/notifications?userId=$userId").items |
     Sort-Object createdAt |
     ForEach-Object { Write-Host "  [$($_.event)] $($_.message)" }

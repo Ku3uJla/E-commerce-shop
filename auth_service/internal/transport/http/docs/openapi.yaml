@@ -6,11 +6,16 @@ info:
 servers:
   - url: /
 paths:
-  /api/auth/register:
+  /auth/register:
     post:
       tags: [auth]
       summary: Register a new user
       operationId: register
+      parameters:
+        - in: header
+          name: X-Admin-Registration-Key
+          description: Provisioning key required when registering the admin role.
+          schema: { type: string, format: password }
       requestBody:
         required: true
         content:
@@ -25,13 +30,15 @@ paths:
                 type: object
                 properties:
                   message: { type: string, examples: ["user registered"] }
+                  role: { type: string, enum: [user, admin] }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { description: Admin registration key missing or invalid }
         "409":
           description: Email already registered
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-  /api/auth/login:
+  /auth/login:
     post:
       tags: [auth]
       summary: Authenticate and receive a JWT
@@ -48,12 +55,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuthResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { description: Gateway login quota exceeded }
         "401":
           description: Invalid email or password
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-  /api/auth/me:
+  /auth/me:
     get:
       tags: [auth]
       summary: Current user profile
@@ -91,6 +99,7 @@ components:
         email: { type: string, format: email, examples: ["user@example.com"] }
         password: { type: string, format: password, minLength: 8, examples: ["P@ssw0rd123"] }
         name: { type: string, description: "Optional. Defaults to the local part of the email." }
+        role: { type: string, enum: [user, admin], default: user }
     LoginRequest:
       type: object
       required: [email, password]

@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ func TestProductCRUDFlow(t *testing.T) {
 	defer server.Close()
 
 	// Create.
-	resp, err := http.Post(server.URL+"/api/v1/products", "application/json",
+	resp, err := postAsAdmin(server.URL+"/api/v1/products", "application/json",
 		strings.NewReader(`{"name":"Widget","description":"A widget","price":1999,"stock":10}`))
 	if err != nil {
 		t.Fatalf("create request error: %v", err)
@@ -64,6 +65,7 @@ func TestProductCRUDFlow(t *testing.T) {
 		t.Fatalf("build update request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Role", "admin")
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("update request error: %v", err)
@@ -98,6 +100,7 @@ func TestProductCRUDFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build delete request: %v", err)
 	}
+	req.Header.Set("X-User-Role", "admin")
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("delete request error: %v", err)
@@ -115,5 +118,38 @@ func TestProductCRUDFlow(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("get-after-delete status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+}
+
+func postAsAdmin(url, contentType string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodPost, url, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("X-User-Role", "admin")
+	return http.DefaultClient.Do(req)
+}
+
+func TestCatalogWritesRequireAdmin(t *testing.T) {
+	server, _ := newTestServer()
+	defer server.Close()
+	for _, route := range []struct{ method, path string }{
+		{"POST", "/products"}, {"POST", "/api/v1/products"},
+		{"DELETE", "/products/unused"}, {"PUT", "/api/catalog/products/unused"},
+	} {
+		req, err := http.NewRequest(route.method, server.URL+route.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-User-Role", "user")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s %s: got %d, want 403", route.method, route.path, resp.StatusCode)
+		}
 	}
 }

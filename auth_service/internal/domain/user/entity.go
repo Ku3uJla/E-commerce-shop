@@ -9,19 +9,21 @@ type User struct {
 	name      Name
 	email     Email
 	password  HashedPassword
+	role      Role
 	createdAt time.Time
 	updatedAt *time.Time
 
 	events []DomainEvent
 }
 
-func Register(name Name, email Email, password HashedPassword) *User {
+func Register(name Name, email Email, password HashedPassword, role Role) *User {
 	now := time.Now().UTC()
 	u := &User{
 		id:        GenerateUserID(),
 		name:      name,
 		email:     email,
 		password:  password,
+		role:      role,
 		createdAt: now,
 	}
 	u.recordEvent(UserRegistered{
@@ -37,6 +39,7 @@ func Reconstitute(
 	name Name,
 	email Email,
 	password HashedPassword,
+	role Role,
 	createdAt time.Time,
 	updatedAt *time.Time,
 ) *User {
@@ -45,6 +48,7 @@ func Reconstitute(
 		name:      name,
 		email:     email,
 		password:  password,
+		role:      role,
 		createdAt: createdAt,
 		updatedAt: updatedAt,
 	}
@@ -54,6 +58,7 @@ func (u *User) ID() UserID               { return u.id }
 func (u *User) Name() Name               { return u.name }
 func (u *User) Email() Email             { return u.email }
 func (u *User) Password() HashedPassword { return u.password }
+func (u *User) Role() Role               { return u.role }
 func (u *User) CreatedAt() time.Time     { return u.createdAt }
 func (u *User) UpdatedAt() *time.Time    { return u.updatedAt }
 

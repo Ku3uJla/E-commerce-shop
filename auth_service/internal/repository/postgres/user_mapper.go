@@ -12,7 +12,7 @@ func toModel(u *user.User) *UserModel {
 		Name:      u.Name().String(),
 		Email:     u.Email().String(),
 		Password:  u.Password().String(),
-		Role:      "user",
+		Role:      string(u.Role()),
 		CreatedAt: u.CreatedAt(),
 		UpdatedAt: u.UpdatedAt(),
 	}
@@ -35,5 +35,9 @@ func toDomain(m *UserModel) *user.User {
 	if err != nil {
 		return nil
 	}
-	return user.Reconstitute(id, name, email, password, m.CreatedAt, m.UpdatedAt)
+	role, err := user.ParseRole(m.Role)
+	if err != nil {
+		role = user.RoleUser
+	}
+	return user.Reconstitute(id, name, email, password, role, m.CreatedAt, m.UpdatedAt)
 }
