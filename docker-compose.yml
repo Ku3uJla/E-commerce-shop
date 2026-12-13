@@ -31,6 +31,24 @@ services:
       - shop
 
 
+  rabbitmq:
+    image: rabbitmq:4.0-management-alpine
+    container_name: rabbitmq
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: shop
+      RABBITMQ_DEFAULT_PASS: shop
+    ports:
+      - "5672:5672" # AMQP, for clients on the host (e.g. services started from the IDE)
+      - "15672:15672" # Management UI (shop / shop)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    networks:
+      - shop
+
   auth-service:
     build:
       context: ./auth_service
@@ -65,6 +83,36 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    networks:
+      - shop
+
+  payment-service:
+    build:
+      context: ./payment_service
+    env_file:
+      - ./payment_service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    networks:
+      - shop
+
+  notification-service:
+    build:
+      context: ./notification_service
+    env_file:
+      - ./notification_service/.env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
       consul:
         condition: service_started
     networks:
@@ -97,6 +145,8 @@ services:
       - auth-service
       - catalog-service
       - order-service
+      - payment-service
+      - notification-service
       - graphql-gateway
     networks:
       - shop

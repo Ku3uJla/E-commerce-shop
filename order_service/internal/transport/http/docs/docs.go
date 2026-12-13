@@ -1,3 +1,5 @@
+// Пакет docs отдаёт спецификацию OpenAPI 3.1 сервиса и страницу Swagger UI,
+// которая её отображает.
 package docs
 
 import (
@@ -25,6 +27,7 @@ const swaggerUI = `<!doctype html>
 </body>
 </html>`
 
+// Register подключает GET /openapi.yaml и GET /api-docs (Swagger UI).
 func Register(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /openapi.yaml", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
