@@ -37,7 +37,7 @@ func main() {
 		},
 	}
 	server := &http.Server{
-		Addr: ":8080", Handler: newGateway([]byte(secret), proxy),
+		Addr: ":8090", Handler: newGateway([]byte(secret), proxy),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second,
 		DisableGeneralOptionsHandler: true,

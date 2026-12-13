@@ -9,5 +9,5 @@ FROM alpine:3.20
 RUN adduser -D -u 10001 app
 COPY --from=builder /out/api-gateway /usr/local/bin/api-gateway
 USER app
-EXPOSE 8080
+EXPOSE 8090
 ENTRYPOINT ["api-gateway"]

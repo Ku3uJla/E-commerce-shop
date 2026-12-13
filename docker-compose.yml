@@ -232,7 +232,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Run go run ./scripts/init-auth.go or set JWT_SECRET}
       UPSTREAM_URL: http://upstream-router
     ports:
-      - "127.0.0.1:8080:8080"
+      # Keep the edge listener distinct from Auth when Docker reuses service IPs.
+      - "127.0.0.1:8080:8090"
     depends_on:
       - upstream-router
     networks:
