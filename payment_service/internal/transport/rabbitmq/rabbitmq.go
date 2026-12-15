@@ -4,6 +4,7 @@ package rabbitmq
 import (
 	"context"
 	"encoding/json"
+	"marketplace/observability"
 
 	"payment_service/internal/domain/payment"
 	"payment_service/internal/messaging"
@@ -18,6 +19,8 @@ func OrderEventsHandler(svc payment.Service) messaging.Handler {
 			if err := json.Unmarshal(env.Payload, &e); err != nil {
 				return nil // некорректная нагрузка: повтор не поможет
 			}
+			ctx, span := observability.Begin(ctx, "process_payment")
+			defer span.End()
 			return svc.HandleOrderCreated(ctx, e)
 		case payment.EventOrderCancelled:
 			var e payment.OrderCancelledPayload
@@ -45,5 +48,6 @@ func (p *Publisher) Publish(ctx context.Context, eventType, key string, payload 
 	if err != nil {
 		return err
 	}
+	env.TraceContext = observability.Headers(ctx)
 	return p.pub.Publish(ctx, messaging.Message{Topic: payment.TopicPaymentEvents, Key: key, Envelope: env})
 }

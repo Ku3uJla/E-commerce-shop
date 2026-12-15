@@ -4,6 +4,7 @@ package paymentclient
 import (
 	"context"
 	"log"
+	"marketplace/observability"
 	"time"
 
 	"github.com/sony/gobreaker/v2"
@@ -23,7 +24,7 @@ type Client struct {
 }
 
 func New(addr string) (*Client, error) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(addr, grpc.WithStatsHandler(observability.GRPCClient()), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, err
 	}

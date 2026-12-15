@@ -1,0 +1,9 @@
+.git
+**/.git
+.env
+**/.env
+postgres-data
+docs
+.vscode
+**/node_modules
+**/.pytest_cache

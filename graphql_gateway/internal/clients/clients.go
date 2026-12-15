@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"marketplace/observability"
 	"net/http"
 	"net/url"
 	"strings"
@@ -49,7 +50,7 @@ type errorResponse struct {
 }
 
 func newHTTPClient() *http.Client {
-	return &http.Client{Timeout: 5 * time.Second}
+	return &http.Client{Timeout: 5 * time.Second, Transport: observability.Transport()}
 }
 
 func getJSON(ctx context.Context, client *http.Client, rawURL string, out any) error {

@@ -1,14 +1,15 @@
 # --- build stage ---
 FROM golang:1.24-alpine AS builder
 
-WORKDIR /src
+WORKDIR /src/order_service
+COPY observability/ /src/observability/
 
 # Cache dependencies first.
-COPY go.mod go.sum ./
+COPY order_service/go.mod order_service/go.sum ./
 RUN go mod download
 
 # Build the static binary.
-COPY . .
+COPY order_service/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/order-service ./cmd/app
 
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/analytics-service ./cmd/analytics

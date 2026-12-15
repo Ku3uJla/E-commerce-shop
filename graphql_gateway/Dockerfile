@@ -1,14 +1,15 @@
 # --- build stage ---
 FROM golang:1.24-alpine AS builder
 
-WORKDIR /src
+WORKDIR /src/graphql_gateway
+COPY observability/ /src/observability/
 
 # Cache dependencies first.
-COPY go.mod go.sum ./
+COPY graphql_gateway/go.mod graphql_gateway/go.sum ./
 RUN go mod download
 
 # Build the static binary.
-COPY . .
+COPY graphql_gateway/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/graphql-gateway ./cmd/app
 
 # --- runtime stage ---

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"marketplace/observability"
 	"net/http"
 	"net/url"
 	"strings"
@@ -21,7 +22,7 @@ type Client struct {
 }
 
 func NewClient(baseURL string) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 5 * time.Second}}
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 5 * time.Second, Transport: observability.Transport()}}
 }
 
 // Prices возвращает цены (в копейках) по идентификаторам товаров одним пакетным

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"marketplace/observability"
 	nethttp "net/http"
 	"os"
 	"os/signal"
@@ -19,6 +20,7 @@ import (
 )
 
 func main() {
+	defer observability.Start("graphql-gateway")()
 	_ = godotenv.Load()
 
 	cfg := config.Load()
@@ -29,7 +31,7 @@ func main() {
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,
-		Handler:      httptransport.NewRouter(schema, catalog, cfg.Dev),
+		Handler:      observability.HTTP(httptransport.NewRouter(schema, catalog, cfg.Dev)),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}

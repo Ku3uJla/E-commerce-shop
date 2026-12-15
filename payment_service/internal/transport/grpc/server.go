@@ -3,7 +3,9 @@ package grpc
 
 import (
 	"context"
+	"go.opentelemetry.io/otel/trace"
 	"log"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
@@ -19,9 +21,9 @@ type Server struct {
 
 // CheckPaymentStatus возвращает статус платежа. Если в запросе simulate_failure
 // = true, сервер имитирует сбой и отвечает кодом UNAVAILABLE.
-func (Server) CheckPaymentStatus(_ context.Context, req *paymentpb.PaymentRequest) (*paymentpb.PaymentResponse, error) {
+func (Server) CheckPaymentStatus(ctx context.Context, req *paymentpb.PaymentRequest) (*paymentpb.PaymentResponse, error) {
 	if req.SimulateFailure {
-		log.Printf("grpc: order %s -> UNAVAILABLE (simulate_failure)", req.OrderId)
+		slog.ErrorContext(ctx, "simulated payment failure", "trace_id", trace.SpanContextFromContext(ctx).TraceID().String())
 		return nil, status.Error(codes.Unavailable, "payment system is unavailable (simulated)")
 	}
 	log.Printf("grpc: order %s -> SUCCESS", req.OrderId)

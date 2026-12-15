@@ -1,5 +1,8 @@
 name: e-commerce-microservice-shop
 
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+
 services:
   consul:
     image: hashicorp/consul:1.22
@@ -104,9 +107,11 @@ services:
 
   analytics-service:
     build:
-      context: ./order_service
+      context: .
+      dockerfile: order_service/Dockerfile
       target: analytics
     environment:
+      <<: *telemetry
       DB_HOST: postgres
       DB_NAME: analytics_service
       KAFKA_BROKERS: kafka:29092
@@ -121,8 +126,10 @@ services:
 
   auth-service:
     build:
-      context: ./auth_service
+      context: .
+      dockerfile: auth_service/Dockerfile
     environment:
+      <<: *telemetry
       JWT_SECRET: ${JWT_SECRET:?Run go run ./scripts/init-auth.go or set JWT_SECRET}
       ADMIN_REGISTRATION_KEY: ${ADMIN_REGISTRATION_KEY:-}
     env_file:
@@ -137,7 +144,10 @@ services:
 
   catalog-service:
     build:
-      context: ./catalog_service
+      context: .
+      dockerfile: catalog_service/Dockerfile
+    environment:
+      <<: *telemetry
     env_file:
       - ./catalog_service/.env
     depends_on:
@@ -150,9 +160,11 @@ services:
 
   order-service:
     build:
-      context: ./order_service
+      context: .
+      dockerfile: order_service/Dockerfile
       target: orders
     environment:
+      <<: *telemetry
       KAFKA_BROKERS: kafka:29092
     env_file:
       - ./order_service/.env
@@ -170,7 +182,10 @@ services:
 
   payment-service:
     build:
-      context: ./payment_service
+      context: .
+      dockerfile: payment_service/Dockerfile
+    environment:
+      <<: *telemetry
     env_file:
       - ./payment_service/.env
     depends_on:
@@ -185,7 +200,10 @@ services:
 
   notification-service:
     build:
-      context: ./notification_service
+      context: .
+      dockerfile: notification_service/Dockerfile
+    environment:
+      <<: *telemetry
     env_file:
       - ./notification_service/.env
     depends_on:
@@ -198,8 +216,10 @@ services:
 
   graphql-gateway:
     build:
-      context: ./graphql_gateway
+      context: .
+      dockerfile: graphql_gateway/Dockerfile
     environment:
+      <<: *telemetry
       APP_ENV: development
       HTTP_ADDR: ":4000"
       ORDER_SERVICE_URL: http://order-service:8082
@@ -227,8 +247,11 @@ services:
       - shop
 
   gateway:
-    build: ./gateway
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
     environment:
+      <<: *telemetry
       JWT_SECRET: ${JWT_SECRET:?Run go run ./scripts/init-auth.go or set JWT_SECRET}
       UPSTREAM_URL: http://upstream-router
     ports:
@@ -239,8 +262,60 @@ services:
     networks:
       - shop
 
+  loki:
+    image: grafana/loki:3.4.3
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki-data:/tmp/loki
+    networks: [shop]
+
+  promtail:
+    image: grafana/promtail:3.4.3
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infra/observability/promtail.yml:/etc/promtail/config.yml:ro
+      - promtail-data:/positions
+    depends_on: [loki]
+    networks: [shop]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16687:16686"
+    networks: [shop]
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [shop]
+
+  grafana:
+    image: grafana/grafana:11.6.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [loki, prometheus, jaeger]
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [shop]
+
 networks:
   shop:
     driver: bridge
 volumes:
   kafka-data:
+  loki-data:
+  promtail-data:
+  prometheus-data:
+  grafana-data:
