@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+scrape_configs:
+  - job_name: auth-service
+    dns_sd_configs:
+      - names: [auth-service]
+        type: A
+        port: 8080
+  - job_name: catalog-service
+    dns_sd_configs:
+      - names: [catalog-service]
+        type: A
+        port: 8081
+  - job_name: order-service
+    dns_sd_configs:
+      - names: [order-service]
+        type: A
+        port: 8082
+  - job_name: payment-service
+    dns_sd_configs:
+      - names: [payment-service]
+        type: A
+        port: 8083
+  - job_name: notification-service
+    dns_sd_configs:
+      - names: [notification-service]
+        type: A
+        port: 8084
+  - job_name: analytics-service
+    dns_sd_configs:
+      - names: [analytics-service]
+        type: A
+        port: 8086
+  - job_name: graphql-gateway
+    dns_sd_configs:
+      - names: [graphql-gateway]
+        type: A
+        port: 4000
+  - job_name: gateway
+    dns_sd_configs:
+      - names: [gateway]
+        type: A
+        port: 9091

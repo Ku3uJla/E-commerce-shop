@@ -1,14 +1,15 @@
 # --- build stage ---
 FROM golang:1.24-alpine AS builder
 
-WORKDIR /src
+WORKDIR /src/catalog_service
+COPY observability/ /src/observability/
 
 # Cache dependencies first.
-COPY go.mod go.sum ./
+COPY catalog_service/go.mod catalog_service/go.sum ./
 RUN go mod download
 
 # Build the static binary.
-COPY . .
+COPY catalog_service/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/catalog-service ./cmd/app
 
 # --- runtime stage ---

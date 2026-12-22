@@ -1,8 +1,9 @@
 FROM golang:1.24-alpine AS builder
-WORKDIR /src
-COPY go.mod go.sum ./
+WORKDIR /src/gateway
+COPY observability/ /src/observability/
+COPY gateway/go.mod gateway/go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY gateway/ ./
 RUN CGO_ENABLED=0 go build -trimpath -o /out/api-gateway .
 
 FROM alpine:3.20

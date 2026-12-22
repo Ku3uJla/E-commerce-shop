@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"marketplace/observability"
 	"sync"
 	"time"
 
@@ -22,11 +23,12 @@ import (
 
 // Envelope – формат передачи каждого события.
 type Envelope struct {
-	ID         string          `json:"id"`
-	Type       string          `json:"type"`
-	Source     string          `json:"source"`
-	OccurredAt time.Time       `json:"occurredAt"`
-	Payload    json.RawMessage `json:"payload"`
+	TraceContext map[string]string `json:"traceContext,omitempty"`
+	ID           string            `json:"id"`
+	Type         string            `json:"type"`
+	Source       string            `json:"source"`
+	OccurredAt   time.Time         `json:"occurredAt"`
+	Payload      json.RawMessage   `json:"payload"`
 }
 
 // NewEnvelope упаковывает нагрузку в новый конверт.
@@ -212,7 +214,7 @@ func consumeOnce(ctx context.Context, url, queue, topic string, handle Handler) 
 			}
 		} else {
 			for attempt := 1; attempt <= maxAttempts; attempt++ {
-				err = handle(ctx, env)
+				err = observability.Receive(ctx, "consume "+env.Type, env.TraceContext, func(ctx context.Context) error { return handle(ctx, env) })
 				if err == nil || ctx.Err() != nil {
 					break
 				}

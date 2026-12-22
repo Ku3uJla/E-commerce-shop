@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"marketplace/observability"
 	nethttp "net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,7 @@ import (
 )
 
 func main() {
+	defer observability.Start("notification-service")()
 	_ = godotenv.Load()
 
 	cfg := config.Load()
@@ -38,7 +40,7 @@ func main() {
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,
-		Handler:      httptransport.NewRouter(svc, instanceID),
+		Handler:      observability.HTTP(httptransport.NewRouter(svc, instanceID)),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}

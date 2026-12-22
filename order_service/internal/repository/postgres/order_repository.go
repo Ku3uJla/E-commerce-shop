@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"marketplace/observability"
 	"os"
 	"time"
 
@@ -154,7 +155,7 @@ func (r *orderRepository) Save(ctx context.Context, o *order.Order, events []ord
 	if len(events) == 0 {
 		return nil
 	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		version := o.Version() - len(events)
 		for _, event := range events {
 			version++
@@ -177,6 +178,12 @@ func (r *orderRepository) Save(ctx context.Context, o *order.Order, events []ord
 		}
 		return nil
 	})
+	if err == nil {
+		for _, event := range events {
+			observability.OrderEvent(event.Type)
+		}
+	}
+	return err
 }
 
 func makeEventRow(e order.Event, version int) (eventRow, error) {
@@ -202,6 +209,7 @@ func insertSagaEvent(tx *gorm.DB, event order.Event, stored eventRow) error {
 	if err != nil {
 		return err
 	}
+	env.TraceContext = observability.Headers(tx.Statement.Context)
 	env.ID, env.OccurredAt = stored.EventID, stored.Timestamp
 	raw, err := json.Marshal(env)
 	if err != nil {

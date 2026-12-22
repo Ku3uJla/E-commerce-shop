@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"marketplace/observability"
 
 	"github.com/google/uuid"
 )
@@ -57,6 +58,8 @@ func (srv *orderSrv) PlaceManual(ctx context.Context, userID string, items []Ite
 }
 
 func (srv *orderSrv) place(ctx context.Context, userID string, items []Item, manual bool) (*Order, error) {
+	ctx, span := observability.Begin(ctx, "create_order")
+	defer span.End()
 	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.ProductID())

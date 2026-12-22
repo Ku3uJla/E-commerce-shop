@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"marketplace/observability"
 	"sort"
 	"sync"
 	"time"
@@ -99,7 +100,10 @@ func (s *Service) Handle(ctx context.Context, env messaging.Envelope) error {
 		Message:   message,
 		CreatedAt: time.Now().UTC(),
 	}
-	if err := s.sender.Send(ctx, n); err != nil {
+	sendCtx, span := observability.Begin(ctx, "send_notification")
+	err := s.sender.Send(sendCtx, n)
+	span.End()
+	if err != nil {
 		return err // потребитель повторит попытку
 	}
 

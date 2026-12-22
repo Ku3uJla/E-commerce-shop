@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -21,18 +22,22 @@ type bucket struct {
 }
 
 type rateLimiter struct {
-	mu        sync.Mutex
-	global    map[string]bucket
-	login     map[string]bucket
-	nextSweep time.Time
-	now       func() time.Time
+	mu          sync.Mutex
+	global      map[string]bucket
+	login       map[string]bucket
+	nextSweep   time.Time
+	now         func() time.Time
+	globalLimit int
+	loginLimit  int
 }
 
 func newRateLimiter() *rateLimiter {
 	return &rateLimiter{
-		global: make(map[string]bucket),
-		login:  make(map[string]bucket),
-		now:    time.Now,
+		global:      make(map[string]bucket),
+		login:       make(map[string]bucket),
+		now:         time.Now,
+		globalLimit: configuredLimit("SHOP_RATE_LIMIT", globalLimit),
+		loginLimit:  configuredLimit("SHOP_LOGIN_RATE_LIMIT", loginLimit),
 	}
 }
 
@@ -54,12 +59,12 @@ func (l *rateLimiter) allow(w http.ResponseWriter, remoteAddr string, isLogin bo
 		l.nextSweep = now.Add(rateWindow)
 	}
 
-	current, allowed := consume(l.global, ip, now, globalLimit)
-	limit := globalLimit
+	current, allowed := consume(l.global, ip, now, l.globalLimit)
+	limit := l.globalLimit
 	if allowed && isLogin {
-		loginWindow, loginAllowed := consume(l.login, ip, now, loginLimit)
-		if !loginAllowed || loginLimit-loginWindow.count <= globalLimit-current.count {
-			current, limit = loginWindow, loginLimit
+		loginWindow, loginAllowed := consume(l.login, ip, now, l.loginLimit)
+		if !loginAllowed || l.loginLimit-loginWindow.count <= l.globalLimit-current.count {
+			current, limit = loginWindow, l.loginLimit
 		}
 		allowed = loginAllowed
 	}
@@ -94,4 +99,12 @@ func removeExpired(buckets map[string]bucket, now time.Time) {
 			delete(buckets, ip)
 		}
 	}
+}
+
+func configuredLimit(key string, fallback int) int {
+	n, err := strconv.Atoi(os.Getenv(key))
+	if err == nil && n > 0 {
+		return n
+	}
+	return fallback
 }

@@ -1,0 +1,13 @@
+services:
+  gateway:
+    environment:
+      SHOP_RATE_LIMIT: "100000"
+      SHOP_LOGIN_RATE_LIMIT: "500"
+  load:
+    image: grafana/k6:0.58.0
+    profiles: [test]
+    command: ["run", "--out", "json=/results/k6-samples.json", "/test/load.k6.js"]
+    volumes:
+      - ./scripts:/test:ro
+      - ./artifacts/load:/results
+    networks: [shop]

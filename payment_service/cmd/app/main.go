@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"marketplace/observability"
 	"net"
 	nethttp "net/http"
 	"os"
@@ -27,6 +28,7 @@ import (
 )
 
 func main() {
+	defer observability.Start("payment-service")()
 	_ = godotenv.Load()
 
 	cfg := config.Load()
@@ -63,7 +65,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to listen on %s: %v", cfg.GRPCAddr, err)
 	}
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.StatsHandler(observability.GRPCServer()))
 	paymentpb.RegisterPaymentServiceServer(grpcServer, grpctransport.Server{})
 	go func() {
 		log.Printf("payment grpc server listening on %s", cfg.GRPCAddr)
@@ -74,7 +76,7 @@ func main() {
 
 	server := &nethttp.Server{
 		Addr:         cfg.HTTPAddr,
-		Handler:      httptransport.NewRouter(svc, instanceID),
+		Handler:      observability.HTTP(httptransport.NewRouter(svc, instanceID)),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}

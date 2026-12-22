@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"marketplace/observability"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -22,6 +23,7 @@ type accessClaims struct {
 }
 
 func main() {
+	defer observability.Start("gateway")()
 	secret := os.Getenv("JWT_SECRET")
 	if len(secret) < 32 {
 		log.Fatal("JWT_SECRET must be at least 32 bytes")
@@ -31,17 +33,20 @@ func main() {
 		log.Fatal("UPSTREAM_URL must be an HTTP origin")
 	}
 	proxy := &httputil.ReverseProxy{
+		Transport: observability.Transport(),
 		Rewrite: func(req *httputil.ProxyRequest) {
 			req.SetURL(target)
 			req.SetXForwarded()
 		},
 	}
 	server := &http.Server{
-		Addr: ":8090", Handler: newGateway([]byte(secret), proxy),
+		Addr: ":8090", Handler: observability.Instrument(newGateway([]byte(secret), proxy)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second,
 		DisableGeneralOptionsHandler: true,
 	}
+	metrics := &http.Server{Addr: ":9091", Handler: observability.Metrics(), ReadHeaderTimeout: 5 * time.Second}
+	go func() { log.Print(metrics.ListenAndServe()) }()
 	log.Fatal(server.ListenAndServe())
 }
 
@@ -52,6 +57,7 @@ func newGateway(secret []byte, next http.Handler) http.Handler {
 		jwt.WithExpirationRequired(), jwt.WithIssuer("shop-auth"), jwt.WithAudience("shop-api"),
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Pattern = routeGroup(r.URL.Path)
 		login := r.Method == http.MethodPost && authRoute(r.URL.Path, "/login")
 		if !limit.allow(w, r.RemoteAddr, login) {
 			writeError(w, http.StatusTooManyRequests, "too many requests")
@@ -138,4 +144,13 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
+func routeGroup(route string) string {
+	for _, prefix := range []string{"/api/v1/auth", "/api/auth", "/auth", "/api/catalog/products", "/api/v1/products", "/products", "/api/orders", "/orders", "/api/payments", "/api/notifications", "/analytics/summary", "/graphql", "/docs"} {
+		if route == prefix || strings.HasPrefix(route, prefix+"/") {
+			return prefix
+		}
+	}
+	return "unmatched"
 }
